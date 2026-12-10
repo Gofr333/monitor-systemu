@@ -64,6 +64,7 @@ DEFAULTS = {"width": min(px(1400), int(WORK[0] * .92)), "height": min(px(880), i
             "theme": "dark", "lang": "auto",
             "close_to_tray": True, "start_hidden": False,
             "overlay": False, "overlay_pos": "tr", "overlay_opacity": 95, "overlay_style": "panel",
+            "hotkey": "6:121",  # Ctrl+Shift+F10 (mody:kod klawisza)
             "dismissed": {}}
 
 # Preferencje, które interfejs może zmieniać: typ + dozwolony zakres
@@ -74,13 +75,14 @@ PREFS = {
     "theme": (str, 5), "lang": (str, 4),
     "close_to_tray": (bool,), "start_hidden": (bool,),
     "overlay": (bool,), "overlay_pos": (str, 2), "overlay_opacity": (int, 30, 100), "overlay_style": (str, 8),
+    "hotkey": (str, 8),
     "dismissed": (dict,),
 }
 OVERLAY_TITLE = "Monitor Systemu - nakladka"
 OVERLAY_SIZES = {"panel": (px(212), px(86)), "bar": (px(372), px(28))}
 AUTOSTART_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_NAME = "MonitorSystemu"
-VERSION = "3.0.5"
+VERSION = "3.0.6"
 MIN_SIZE = (px(980), px(640))   # minimalny rozmiar pełnego widoku (pilnowany w resize_by)
 WINDOW_MIN = MIN_SIZE
 
@@ -146,7 +148,24 @@ class Api:
         out["overlay"] = self._app.overlay_on if self._app else False
         out["has_tray"] = bool(self._app and self._app.tray)
         out["hx"] = hx.status()
+        hk = self._app.hotkeys if self._app else None
+        out["hotkey_label"] = bg.hotkey_label(self._settings["hotkey"])
+        out["hotkey_ok"] = bool(hk and hk.ok)
         return out
+
+    def set_hotkey(self, spec):
+        """Nowy skrót nakładki. Zapisywany tylko wtedy, gdy Windows go przyjął (nie jest zajęty)."""
+        if not isinstance(spec, str) or not bg.parse_hotkey(spec):
+            return {"ok": False, "error": "invalid"}
+        hk = self._app.hotkeys if self._app else None
+        if not hk or not hk.change(spec):
+            return {"ok": False, "error": "busy", "label": bg.hotkey_label(spec)}
+        self._settings["hotkey"] = spec
+        save_settings(self._settings)
+        bg.HOTKEY_LABEL[0] = bg.hotkey_label(spec)
+        if self._app.tray:
+            self._app.tray.refresh()
+        return {"ok": True, "label": bg.HOTKEY_LABEL[0]}
 
     def install_sensors(self):
         """Instalacja/naprawa modułu pomiarowego (okno UAC). Tylko dla wersji w Program Files."""
@@ -177,6 +196,8 @@ class Api:
                 return False
             if key == "lang" and value not in bg.LANGS:
                 return False
+            if key == "hotkey":  # zmiana skrótu tylko przez set_hotkey (sprawdza, czy nie jest zajęty)
+                return False
         elif typ is dict:
             if not isinstance(value, dict) or len(value) > 100:
                 return False
@@ -199,6 +220,9 @@ class Api:
             self._settings[k] = DEFAULTS[k] if not isinstance(DEFAULTS[k], dict) else {}
         save_settings(self._settings)
         bg.set_lang(self._settings.get("lang", "auto"))
+        if self._app and self._app.hotkeys:
+            self._app.hotkeys.change(DEFAULTS["hotkey"])
+            bg.HOTKEY_LABEL[0] = bg.hotkey_label(DEFAULTS["hotkey"])
         return self.get_settings()
 
     # --- analiza i zalecenia
@@ -402,6 +426,9 @@ class App:
         self.main = None
         self.overlay = None
         self.tray = None
+        self.hotkeys = None
+        if bg.parse_hotkey(settings.get("hotkey")):
+            bg.HOTKEY_LABEL[0] = bg.hotkey_label(settings["hotkey"])
         self.hidden = False
         self.overlay_on = False
         self._overlay_ready = False
@@ -549,7 +576,10 @@ class App:
             self.tray = None
             if self.hidden:
                 self.show_main()
-        bg.HotKeys([(bg.HotKeys.MOD_CONTROL | bg.HotKeys.MOD_SHIFT, ord("O"), self.toggle_overlay)]).start()
+        spec = self.s.get("hotkey") if bg.parse_hotkey(self.s.get("hotkey")) else DEFAULTS["hotkey"]
+        bg.HOTKEY_LABEL[0] = bg.hotkey_label(spec)
+        self.hotkeys = bg.HotKeys(spec, self.toggle_overlay)
+        self.hotkeys.start()
         bg.BackgroundAlerts(core.sampler(), self.s, lambda t, m: self.tray and self.tray.notify(t, m),
                             self.main_hidden, lambda: hx.snapshot()["cpu"].get("temp")).start()
         time.sleep(0.8)

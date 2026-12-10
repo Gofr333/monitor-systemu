@@ -185,38 +185,112 @@ def is_foreground(title):
 
 
 # ------------------------------------------------------------------ globalny skrót klawiszowy
-class HotKeys(threading.Thread):
-    """Rejestruje skróty systemowe (RegisterHotKey) i woła callbacki."""
-    MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_NOREPEAT = 0x1, 0x2, 0x4, 0x4000
+# Nazwy klawiszy (kody wirtualne Windows) - wspólne dla skrótu w Ustawieniach i w zasobniku
+_VK_NAMES = {0x13: "Pause", 0x91: "Scroll Lock", 0x2D: "Insert", 0x2E: "Delete", 0x24: "Home", 0x23: "End",
+             0x21: "Page Up", 0x22: "Page Down", 0x25: "←", 0x26: "↑", 0x27: "→", 0x28: "↓",
+             0x20: "Spacja", 0x0D: "Enter", 0x08: "Backspace", 0x09: "Tab", 0xC0: "`", 0xBD: "-", 0xBB: "=",
+             0xDB: "[", 0xDD: "]", 0xDC: "\\", 0xBA: ";", 0xDE: "'", 0xBC: ",", 0xBE: ".", 0xBF: "/",
+             0x6A: "Num *", 0x6B: "Num +", 0x6D: "Num -", 0x6E: "Num .", 0x6F: "Num /"}
+_NOT_ALONE = {0x10, 0x11, 0x12, 0x5B, 0x5C, 0x1B}  # same modyfikatory, Win, Esc
 
-    def __init__(self, bindings):
+
+def vk_name(vk):
+    if 0x41 <= vk <= 0x5A or 0x30 <= vk <= 0x39:
+        return chr(vk)
+    if 0x70 <= vk <= 0x87:
+        return "F%d" % (vk - 0x6F)
+    if 0x60 <= vk <= 0x69:
+        return "Num %d" % (vk - 0x60)
+    return _VK_NAMES.get(vk, "0x%02X" % vk)
+
+
+def parse_hotkey(spec):
+    """'mods:vk' (np. '6:121' = Ctrl+Shift+F10) -> (mods, vk) albo None, gdy niepoprawny."""
+    try:
+        m, v = (int(x) for x in str(spec).split(":"))
+    except (ValueError, TypeError):
+        return None
+    if not (0 <= m <= 7 and 1 <= v <= 254) or v in _NOT_ALONE:
+        return None
+    return m, v
+
+
+def hotkey_label(spec):
+    p = parse_hotkey(spec)
+    if not p:
+        return "—"
+    m, v = p
+    parts = [n for bit, n in ((2, "Ctrl"), (1, "Alt"), (4, "Shift")) if m & bit]
+    return "+".join(parts + [vk_name(v)])
+
+
+class HotKeys(threading.Thread):
+    """Jeden skrót systemowy (RegisterHotKey) z możliwością zmiany w locie.
+    Rejestracja musi się odbywać w wątku, który odbiera komunikaty - dlatego zmiany
+    przekazujemy temu wątkowi komunikatem i czekamy na wynik."""
+    MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_NOREPEAT = 0x1, 0x2, 0x4, 0x4000
+    WM_HOTKEY, WM_SET = 0x0312, 0x8000 + 1  # WM_APP + 1
+
+    def __init__(self, spec, callback):
         super().__init__(daemon=True)
-        self.bindings = bindings  # [(mods, vk, callback)]
-        self.registered = []
+        self.callback = callback
+        self.spec = spec
+        self.ok = False           # czy aktualny skrót jest zarejestrowany
+        self._tid = 0
+        self._ready = threading.Event()
+        self._pending = None
+        self._done = threading.Event()
+        self._result = False
+
+    def _register(self, spec):
+        p = parse_hotkey(spec)
+        return bool(p) and bool(user32.RegisterHotKey(None, 1, p[0] | self.MOD_NOREPEAT, p[1]))
 
     def run(self):
         if not IS_WIN:
-            return
-        for i, (mods, vk, _) in enumerate(self.bindings, start=1):
-            if user32.RegisterHotKey(None, i, mods | self.MOD_NOREPEAT, vk):
-                self.registered.append(i)
+            return self._ready.set()
         msg = wintypes.MSG()
+        user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)  # tworzy kolejkę komunikatów wątku
+        self._tid = ctypes.windll.kernel32.GetCurrentThreadId()
+        self.ok = self._register(self.spec)
+        self._ready.set()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            if msg.message == 0x0312:  # WM_HOTKEY
-                idx = msg.wParam - 1
-                if 0 <= idx < len(self.bindings):
-                    try:
-                        self.bindings[idx][2]()
-                    except Exception as e:
-                        print("Błąd skrótu:", e)
+            if msg.message == self.WM_HOTKEY and msg.wParam == 1:
+                try:
+                    self.callback()
+                except Exception as e:
+                    print("Błąd skrótu:", e)
+            elif msg.message == self.WM_SET:
+                new = self._pending
+                if self.ok:
+                    user32.UnregisterHotKey(None, 1)
+                if self._register(new):
+                    self.spec, self.ok, self._result = new, True, True
+                else:  # zajęty przez inny program - wracamy do poprzedniego
+                    self.ok = self._register(self.spec)
+                    self._result = False
+                self._done.set()
+
+    def change(self, spec):
+        """Zmienia skrót. Zwraca True, gdy nowy skrót działa; False, gdy zajęty (stary zostaje)."""
+        if not IS_WIN or not parse_hotkey(spec):
+            return False
+        self._ready.wait(3)
+        if spec == self.spec and self.ok:
+            return True
+        self._pending = spec
+        self._done.clear()
+        user32.PostThreadMessageW(self._tid, self.WM_SET, 0, 0)
+        return self._result if self._done.wait(3) else False
 
 
 # ------------------------------------------------------------------ język (zasobnik, powiadomienia)
 LANGS = ("auto", "pl", "en", "de", "es")
+HOTKEY_LABEL = ["Ctrl+Shift+F10"]  # aktualny skrót nakładki (do menu w zasobniku)
 _TXT = {
     "show": ("Pokaż okno", "Show window", "Fenster anzeigen", "Mostrar ventana"),
-    "overlay": ("Nakładka na ekranie  (Ctrl+Shift+O)", "On-screen overlay  (Ctrl+Shift+O)",
-                "Bildschirm-Overlay  (Strg+Umschalt+O)", "Superposición en pantalla  (Ctrl+Mayús+O)"),
+    "overlay": ("Nakładka na ekranie  ({0})", "On-screen overlay  ({0})",
+                "Bildschirm-Overlay  ({0})", "Superposición en pantalla  ({0})"),
     "quit": ("Zakończ", "Quit", "Beenden", "Salir"),
     "cpu_t": ("Procesor mocno obciążony", "CPU under heavy load", "Prozessor stark ausgelastet", "Procesador muy cargado"),
     "cpu_x": ("Średnio {0}% przez ostatnie 30 s", "{0}% average over the last 30 s", "Ø {0} % in den letzten 30 s", "Media del {0} % en los últimos 30 s"),
@@ -306,7 +380,7 @@ class Tray:
         M = pystray.MenuItem
         menu = pystray.Menu(
             M(lambda *_: t("show"), lambda *_: on_show(), default=True),
-            M(lambda *_: t("overlay"), lambda *_: on_overlay(), checked=lambda *_: overlay_state()),
+            M(lambda *_: t("overlay", HOTKEY_LABEL[0]), lambda *_: on_overlay(), checked=lambda *_: overlay_state()),
             pystray.Menu.SEPARATOR,
             M(lambda *_: t("quit"), lambda *_: on_quit()),
         )

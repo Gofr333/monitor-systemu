@@ -263,6 +263,11 @@ tbody tr{transition:background .15s} tbody tr:hover{background:rgba(var(--fg),.0
 .rng input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 30%,transparent),0 2px 6px rgba(0,0,0,.4)}
 .rng b{width:54px;text-align:right;font:600 14px var(--fontd)}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:12.5px;color:var(--muted);padding:8px 0 14px}
+.hkBox{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.hkBox .hkLbl{white-space:nowrap}
+#bHotkey.rec{border-color:var(--accent,#38bdf8);box-shadow:0 0 0 3px rgba(56,189,248,.25);animation:hkPulse 1.2s ease-in-out infinite}
+@keyframes hkPulse{50%{opacity:.6}}
+#hkNote.warn{color:var(--warn)}
 kbd{font:600 11.5px var(--font);padding:2px 8px;border-radius:6px;background:var(--surface2);border:1px solid var(--border2);color:var(--text);border-bottom-width:2px}
 .priv{display:flex;flex-direction:column;gap:8px;padding:8px 0 16px;color:var(--muted);font-size:12.5px}
 .priv div{display:flex;gap:10px;align-items:flex-start}
@@ -502,7 +507,8 @@ body.light .toast,body.light .tip,body.light [data-tip]:hover::after{box-shadow:
         </div>
         <div class="card">
           <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><rect x="13" y="5" width="7" height="5" rx="1" fill="currentColor"/><path d="M8 21h8M12 17v4"/></svg>Nakładka na ekranie</h4>
-          <div class="srow"><div class="lb"><b>Pokaż nakładkę</b><span>Mały, półprzezroczysty panel z CPU, GPU, RAM i VRAM zawsze na wierzchu — także w grach w trybie okna bez ramek. Kliknięcia przechodzą przez nią. Skrót: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></span></div><button class="tg" role="switch" data-pref="overlay" id="tgOverlay"></button></div>
+          <div class="srow"><div class="lb"><b>Pokaż nakładkę</b><span>Mały, półprzezroczysty panel z CPU, GPU, RAM i VRAM zawsze na wierzchu — także w grach w trybie okna bez ramek. Kliknięcia przechodzą przez nią. Skrót: <span class="hkLbl"></span></span></div><button class="tg" role="switch" data-pref="overlay" id="tgOverlay"></button></div>
+          <div class="srow"><div class="lb"><b>Skrót nakładki</b><span id="hkNote">Działa w całym systemie, także w grach</span></div><div class="hkBox"><span class="hkLbl"></span><button class="btn" id="bHotkey">Zmień</button><button class="btn" id="bHotkeyDef" title="Ctrl+Shift+F10">Domyślny</button></div></div>
           <div class="srow"><div class="lb"><b>Styl</b><span>Mały panel ze wskaźnikami albo cienki pasek</span></div><div class="seg" id="segStyle"><button data-v="panel">Panel</button><button data-v="bar">Pasek</button></div></div>
           <div class="srow"><div class="lb"><b>Położenie</b><span>Róg ekranu głównego</span></div><div class="seg" id="segPos"><button data-v="tl">↖ Lewy górny</button><button data-v="tr">Prawy górny ↗</button><button data-v="bl">↙ Lewy dolny</button><button data-v="br">Prawy dolny ↘</button></div></div>
           <div class="srow"><div class="lb"><b>Krycie</b><span>Jak bardzo nakładka zasłania obraz</span></div><div class="rng"><input type="range" min="30" max="100" step="5" data-thr="overlay_opacity" data-unit="%"><b class="num"></b></div></div>
@@ -520,7 +526,7 @@ body.light .toast,body.light .tip,body.light [data-tip]:hover::after{box-shadow:
         </div>
         <div class="card">
           <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Skróty klawiszowe</h4>
-          <div class="keys"><span><kbd>1</kbd>–<kbd>9</kbd></span><span>Przełączanie zakładek</span><span><kbd>Spacja</kbd></span><span>Wstrzymaj / wznów</span><span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>O</kbd></span><span>Nakładka na ekranie (działa w całym systemie)</span><span><kbd>Ctrl</kbd> + <kbd>F</kbd></span><span>Szukaj procesu</span></div>
+          <div class="keys"><span><kbd>1</kbd>–<kbd>9</kbd></span><span>Przełączanie zakładek</span><span><kbd>Spacja</kbd></span><span>Wstrzymaj / wznów</span><span class="hkLbl"></span><span>Nakładka na ekranie (działa w całym systemie)</span><span><kbd>Ctrl</kbd> + <kbd>F</kbd></span><span>Szukaj procesu</span></div>
         </div>
         <div class="card">
           <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Prywatność i bezpieczeństwo · <span id="verTxt" style="text-transform:none;letter-spacing:0;color:var(--dim);font-weight:500"></span></h4>
@@ -995,7 +1001,7 @@ const ROWS = [
 ['Moduł pomiarowy działa.','The sensor service is running.','Das Messmodul läuft.','El módulo de medición funciona.'],
 ['Nakładka włączona','Overlay on','Overlay eingeschaltet','Superposición activada'],
 ['Nakładka wyłączona','Overlay off','Overlay ausgeschaltet','Superposición desactivada'],
-['Szybko przełączysz ją skrótem Ctrl+Shift+O.','Toggle it quickly with Ctrl+Shift+O.','Schnell umschalten mit Strg+Umschalt+O.','Actívala o desactívala rápido con Ctrl+Mayús+O.'],
+['Szybko przełączysz ją skrótem {0}.','Toggle it quickly with {0}.','Schnell umschalten mit {0}.','Actívala o desactívala rápido con {0}.'],
 ['Autostart włączony','Start with Windows on','Autostart eingeschaltet','Inicio automático activado'],
 ['Autostart wyłączony','Start with Windows off','Autostart ausgeschaltet','Inicio automático desactivado'],
 ['Aplikacja uruchomi się po zalogowaniu do Windows.','The app will start after you sign in to Windows.','Die App startet nach der Anmeldung bei Windows.','La aplicación se abrirá al iniciar sesión en Windows.'],
@@ -1019,6 +1025,27 @@ const ROWS = [
 ['{0} testów','{0} checks','{0} Prüfungen','{0} comprobaciones'],
 // nakładka
 ['brak gry','no game','kein Spiel','sin juego'],
+// skrót nakładki
+['Skrót nakładki','Overlay shortcut','Overlay-Tastenkürzel','Atajo de la superposición'],
+['Działa w całym systemie, także w grach','Works system-wide, also in games','Funktioniert systemweit, auch in Spielen','Funciona en todo el sistema, también en juegos'],
+['Ten skrót zajął inny program — wybierz inny','Another program took this shortcut — pick a different one','Ein anderes Programm belegt dieses Kürzel — wähle ein anderes','Otro programa usa este atajo — elige otro'],
+['Zmień','Change','Ändern','Cambiar'],
+['Domyślny','Default','Standard','Predeterminado'],
+['Naciśnij skrót… (Esc = anuluj)','Press a shortcut… (Esc = cancel)','Kürzel drücken… (Esc = abbrechen)','Pulsa un atajo… (Esc = cancelar)'],
+['Tego klawisza nie można użyć — wybierz inny.','This key cannot be used — pick another.','Diese Taste kann nicht verwendet werden — wähle eine andere.','Esta tecla no se puede usar — elige otra.'],
+['Dodaj Ctrl albo Alt — taki skrót przeszkadzałby w pisaniu i w grach.','Add Ctrl or Alt — this shortcut would get in the way of typing and games.','Füge Strg oder Alt hinzu — dieses Kürzel würde beim Tippen und Spielen stören.','Añade Ctrl o Alt — este atajo molestaría al escribir y en los juegos.'],
+['Klawisze F1–F8 gry często używają — dodaj Ctrl, Shift albo Alt.','Games often use F1–F8 — add Ctrl, Shift or Alt.','Spiele nutzen oft F1–F8 — füge Strg, Umschalt oder Alt hinzu.','Los juegos suelen usar F1–F8 — añade Ctrl, Mayús o Alt.'],
+['Ctrl + Alt + litera to na polskiej klawiaturze AltGr (np. ó, ą) — wybierz inny.','Ctrl + Alt + letter is AltGr on many keyboards (typing accented letters) — pick another.','Strg + Alt + Buchstabe ist auf vielen Tastaturen AltGr (Sonderzeichen) — wähle ein anderes.','Ctrl + Alt + letra es AltGr en muchos teclados (letras acentuadas) — elige otro.'],
+['Ten skrót zwykle zajmuje {0} — wybierz inny.','This shortcut is usually taken by {0} — pick another.','Dieses Kürzel belegt meist {0} — wähle ein anderes.','Este atajo suele usarlo {0} — elige otro.'],
+['Zmieniono skrót nakładki','Overlay shortcut changed','Overlay-Kürzel geändert','Atajo de la superposición cambiado'],
+['Ten skrót jest zajęty','This shortcut is taken','Dieses Kürzel ist belegt','Este atajo está ocupado'],
+['Używa go już inny program, więc Windows go nie przydzielił. Wybierz inny.','Another program already uses it, so Windows did not assign it. Pick another one.','Ein anderes Programm nutzt es bereits, daher hat Windows es nicht zugewiesen. Wähle ein anderes.','Otro programa ya lo usa, así que Windows no lo asignó. Elige otro.'],
+['Nie zmieniono skrótu','Shortcut not changed','Kürzel nicht geändert','Atajo no cambiado'],
+['Spróbuj innej kombinacji.','Try a different combination.','Versuche eine andere Kombination.','Prueba otra combinación.'],
+['Skróty z klawiszem Windows są zarezerwowane przez system.','Shortcuts with the Windows key are reserved by the system.','Kürzel mit der Windows-Taste sind vom System reserviert.','Los atajos con la tecla Windows están reservados por el sistema.'],
+['Wybierz inny skrót','Pick a different shortcut','Wähle ein anderes Kürzel','Elige otro atajo'],
+['Naciśnij wybraną kombinację klawiszy','Press the key combination you want','Drücke die gewünschte Tastenkombination','Pulsa la combinación de teclas que quieras'],
+['Nic się nie dzieje? Ten skrót zajmuje inny program — spróbuj innego','Nothing happens? Another program uses this shortcut — try a different one','Passiert nichts? Ein anderes Programm nutzt dieses Kürzel — probiere ein anderes','¿No pasa nada? Otro programa usa este atajo — prueba otro'],
 ];
 
 let lang = 'pl', exact = new Map(), tpls = [], cache = new Map();
@@ -1736,7 +1763,7 @@ function setView(v){
   if(!VIEWS.includes(v)) v='overview';
   S.view=v; document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('on',n.dataset.view===v));
   document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
-  $('main').scrollTop=0; if(v!=='settings') Bridge.call('set_pref','view',v); else if(Bridge.native) Bridge.call('get_settings').then(st=>{ if(st){ S.overlay=!!st.overlay; setTg($('tgOverlay'),S.overlay); S.hx=st.hx||{}; renderHx(); } });
+  $('main').scrollTop=0; if(v!=='settings') Bridge.call('set_pref','view',v); else if(Bridge.native) Bridge.call('get_settings').then(st=>{ if(st){ S.overlay=!!st.overlay; setTg($('tgOverlay'),S.overlay); S.hx=st.hx||{}; renderHx(); if(st.hotkey_label){ S.hkLabel=st.hotkey_label; S.hkOk=!!st.hotkey_ok; renderHotkey(); } } });
   if(S.last) render(S.last);
 }
 document.querySelectorAll('.nav').forEach(n=>n.onclick=()=>setView(n.dataset.view));
@@ -1768,9 +1795,61 @@ $('segLang').querySelectorAll('button').forEach(b=>b.onclick=()=>{ setPref('lang
 $('bElev').onclick=async()=>{ const ok=await Bridge.call('install_sensors'); if(!ok){ toast('Nie zainstalowano','Zgoda w oknie Windows (UAC) nie została udzielona.','warn','info'); return; }
   toast('Instaluję moduł pomiarowy','To potrwa kilka sekund.','info','check');
   for(let i=0;i<20;i++){ await new Promise(r=>setTimeout(r,1500)); const st=await Bridge.call('get_settings'); if(st&&st.hx){ S.hx=st.hx; renderHx(); if(st.hx.svc){ toast('Gotowe','Moduł pomiarowy działa.','ok','check'); break; } } } };
+/* ---- skrót nakładki: nagrywanie i sprawdzanie ---- */
+S.hkLabel='Ctrl+Shift+F10'; S.hkOk=true;
+function renderHotkey(){
+  document.querySelectorAll('.hkLbl').forEach(el=>el.innerHTML=S.hkLabel.split('+').map(k=>`<kbd>${esc(k)}</kbd>`).join(' + '));
+  const n=$('hkNote'); if(!n) return;
+  n.classList.toggle('warn',!S.hkOk);
+  n.textContent = S.hkOk ? 'Działa w całym systemie, także w grach' : 'Ten skrót zajął inny program — wybierz inny';
+  $('bHotkey').style.display=$('bHotkeyDef').style.display=Bridge.native?'':'none';
+}
+const HK_VK={Pause:0x13,ScrollLock:0x91,Insert:0x2D,Delete:0x2E,Home:0x24,End:0x23,PageUp:0x21,PageDown:0x22,ArrowLeft:0x25,ArrowUp:0x26,ArrowRight:0x27,ArrowDown:0x28,
+  Space:0x20,Enter:0x0D,Backspace:0x08,Tab:0x09,Backquote:0xC0,Minus:0xBD,Equal:0xBB,BracketLeft:0xDB,BracketRight:0xDD,Backslash:0xDC,Semicolon:0xBA,Quote:0xDE,
+  Comma:0xBC,Period:0xBE,Slash:0xBF,NumpadMultiply:0x6A,NumpadAdd:0x6B,NumpadSubtract:0x6D,NumpadDecimal:0x6E,NumpadDivide:0x6F};
+function hkVk(c){ if(/^Key[A-Z]$/.test(c)) return c.charCodeAt(3); if(/^Digit\d$/.test(c)) return 48+(+c[5]); if(/^F\d{1,2}$/.test(c)){ const n=+c.slice(1); return n<=24?0x6F+n:0; }
+  if(/^Numpad\d$/.test(c)) return 0x60+(+c[6]); return HK_VK[c]||0; }
+// skróty, które zwykle zajmują inne programy (mody: 1=Alt 2=Ctrl 4=Shift)
+const HK_TAKEN={'6:79':'AMD Adrenalin','6:83':'AMD Adrenalin','6:69':'AMD Adrenalin','6:73':'AMD Adrenalin','1:90':'NVIDIA','1:82':'NVIDIA','1:112':'NVIDIA','1:120':'NVIDIA','1:121':'NVIDIA',
+  '4:9':'Steam','6:77':'Discord','6:68':'Discord','1:9':'Windows','1:115':'Windows','1:13':'Windows','3:46':'Windows','0:123':'Steam'};
+function hkCheck(m,vk){
+  if(!vk) return 'Tego klawisza nie można użyć — wybierz inny.';
+  const fkey=vk>=0x70&&vk<=0x87, solo=vk===0x13||vk===0x91;
+  if((m===0||m===4) && !(fkey||solo)) return 'Dodaj Ctrl albo Alt — taki skrót przeszkadzałby w pisaniu i w grach.';
+  if(m===0 && fkey && vk<0x78) return 'Klawisze F1–F8 gry często używają — dodaj Ctrl, Shift albo Alt.';
+  if((m&3)===3 && ((vk>=0x41&&vk<=0x5A)||(vk>=0x30&&vk<=0x39))) return 'Ctrl + Alt + litera to na polskiej klawiaturze AltGr (np. ó, ą) — wybierz inny.';
+  const who=HK_TAKEN[m+':'+vk]; if(who) return T('Ten skrót zwykle zajmuje {0} — wybierz inny.').replace('{0}',who);
+  return '';
+}
+async function applyHotkey(spec){
+  const r=await Bridge.call('set_hotkey',spec);
+  if(r&&r.ok){ S.hkLabel=r.label; S.hkOk=true; renderHotkey(); toast('Zmieniono skrót nakładki',r.label,'ok','check'); }
+  else if(r&&r.error==='busy') toast('Ten skrót jest zajęty','Używa go już inny program, więc Windows go nie przydzielił. Wybierz inny.','warn','info');
+  else toast('Nie zmieniono skrótu','Spróbuj innej kombinacji.','warn','info');
+}
+let hkRec=null;
+let hkHint=null;
+function hkStop(){ if(!hkRec) return; removeEventListener('keydown',hkRec,true); hkRec=null; clearTimeout(hkHint); const b=$('bHotkey'); b.classList.remove('rec'); b.textContent=T('Zmień'); renderHotkey(); }
+$('bHotkey').onclick=e=>{ e.stopPropagation(); if(hkRec){ hkStop(); return; }
+  const b=$('bHotkey'); b.classList.add('rec'); b.textContent=T('Naciśnij skrót… (Esc = anuluj)');
+  hkRec=ev=>{ ev.preventDefault(); ev.stopImmediatePropagation();
+    if(['Control','Shift','Alt','Meta','AltGraph','OS'].includes(ev.key)) return;   // czekamy na właściwy klawisz
+    if(ev.code==='Escape'){ hkStop(); return; }
+    const m=(ev.ctrlKey?2:0)|(ev.altKey?1:0)|(ev.shiftKey?4:0), vk=hkVk(ev.code); hkStop();
+    if(ev.metaKey){ toast('Nie zmieniono skrótu','Skróty z klawiszem Windows są zarezerwowane przez system.','warn','info'); return; }
+    const why=hkCheck(m,vk); if(why){ toast('Wybierz inny skrót',why,'warn','info'); return; }
+    applyHotkey(m+':'+vk); };
+  addEventListener('keydown',hkRec,true);
+  // skrót zajęty przez inny program Windows przechwytuje, zanim dotrze do okna - podpowiadamy to
+  const n=$('hkNote'); n.classList.remove('warn'); n.textContent=T('Naciśnij wybraną kombinację klawiszy');
+  hkHint=setTimeout(()=>{ if(hkRec){ n.classList.add('warn'); n.textContent=T('Nic się nie dzieje? Ten skrót zajmuje inny program — spróbuj innego'); } },4000);
+  setTimeout(()=>{ if(hkRec) hkStop(); },20000);
+};
+$('bHotkeyDef').onclick=()=>{ hkStop(); applyHotkey('6:121'); };
+addEventListener('mousedown',e=>{ if(hkRec && e.target!==$('bHotkey')) hkStop(); });
 function setTg(el,v){ el.setAttribute('aria-checked',v?'true':'false'); }
 document.querySelectorAll('.tg[data-pref]').forEach(t=>t.onclick=()=>{ if(t.disabled) return; const k=t.dataset.pref; setPref(k,!S[k]); setTg(t,S[k]); if(k==='aurora') document.body.classList.toggle('noaurora',!S.aurora);
-  if(k==='overlay') toast(S.overlay?'Nakładka włączona':'Nakładka wyłączona', S.overlay?'Szybko przełączysz ją skrótem Ctrl+Shift+O.':'', 'info','check'); });
+  if(k==='overlay') toast(S.overlay?'Nakładka włączona':'Nakładka wyłączona', S.overlay?T('Szybko przełączysz ją skrótem {0}.').replace('{0}',S.hkLabel):'', 'info','check'); });
 $('swAccent').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; setPref('accent',b.dataset.k); applyAccent(); drawAll(); };
 document.querySelectorAll('input[data-thr]').forEach(inp=>{
   const k=inp.dataset.thr, out=inp.nextElementSibling, upd=()=>{ out.textContent=inp.value+inp.dataset.unit; inp.style.setProperty('--p',((inp.value-inp.min)/(inp.max-inp.min)*100)+'%'); };
@@ -1826,8 +1905,9 @@ async function start(){
   if(!Bridge.native){ $('grip').style.display='none'; ['bMin','bMax','bClose'].forEach(i=>$(i).style.display='none'); }
   try{ const st=await Bridge.call('get_settings')||{};
     for(const k in DEF) if(st[k]!==undefined) S[k]=st[k];
-    S.autostart=!!st.autostart; S.hx=st.hx||{}; S.hasTray=!!st.has_tray; S.canAuto=!!st.can_autostart; S.version=st.version||''; }catch(e){}
-  syncSettingsUI();
+    S.autostart=!!st.autostart; S.hx=st.hx||{}; S.hasTray=!!st.has_tray; S.canAuto=!!st.can_autostart; S.version=st.version||'';
+    if(st.hotkey_label){ S.hkLabel=st.hotkey_label; S.hkOk=!!st.hotkey_ok; } }catch(e){}
+  syncSettingsUI(); renderHotkey();
   for(let i=0;i<20;i++){ try{ S.info=await Bridge.call('get_info'); if(S.info) break; }catch(e){} await new Promise(r=>setTimeout(r,300)); }
   const I=S.info||{}; setText('sbHost',I.hostname||'—'); setText('sbOs',I.os||''); setText('tbHost',I.hostname?' · '+I.hostname:'');
   setView(S.view||'overview'); schedule();

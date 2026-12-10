@@ -20,7 +20,7 @@ W paczce jest też `CZYTAJ-MNIE.txt` z tą samą instrukcją (po polsku i angiel
 
 - **Aktualizacja** — pobierz nową wersję i zrób to samo; stara wersja zostanie zastąpiona, ustawienia zostają.
 - **Odinstalowanie** — *Ustawienia Windows → Aplikacje → Zainstalowane aplikacje → Monitor Systemu → Odinstaluj*.
-- **Nakładka w grze** — `Ctrl+Shift+O`.
+- **Nakładka w grze** — `Ctrl+Shift+F10` (skrót zmienisz w *Ustawienia → Nakładka na ekranie*).
 
 **Po co uprawnienia administratora?** Tylko przy instalacji: program trafia do `Program Files`, a moduł
 pomiarowy (temperatury, FPS, SMART) zostaje zarejestrowany jako zadanie systemowe. Samo okno aplikacji

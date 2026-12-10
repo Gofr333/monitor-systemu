@@ -25,7 +25,8 @@ ustawienia zostają.
 
 ODINSTALOWANIE: Ustawienia Windows > Aplikacje > Zainstalowane aplikacje > Monitor Systemu > Odinstaluj.
 
-SKRÓTY KLAWISZOWE: Ctrl+Shift+O - nakładka w grze (albo w Ustawieniach aplikacji / ikonie w zasobniku).
+SKRÓT NAKŁADKI: Ctrl+Shift+F10 (zmienisz go w Ustawieniach aplikacji > Nakładka na ekranie).
+Nakładka działa w grach w trybie "Okno bez ramek" (Borderless).
 
 Problemy i nowe wersje: https://github.com/Gofr333/monitor-systemu
 
