@@ -1,0 +1,1830 @@
+﻿<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; media-src data:; base-uri 'none'; form-action 'none'">
+<title>Monitor Systemu</title>
+<style>
+:root{
+  --fg:255,255,255; --bgr:7,9,15; --pop:14,18,28; --mb1:#121725; --mb2:#0c1019; --tagc:#cfd5e2;
+  --bg:#07090f; --surface:rgba(var(--fg),.028); --surface2:rgba(var(--fg),.05); --border:rgba(var(--fg),.065); --border2:rgba(var(--fg),.12);
+  --text:#eef1f8; --muted:#9099ae; --dim:#5d6579;
+  --cpu:#38bdf8; --cpu2:#818cf8; --ram:#c084fc; --ram2:#f472b6; --gpu:#4ade80; --gpu2:#2dd4bf; --temp:#fbbf24; --temp2:#f97316;
+  --down:#60a5fa; --up:#f472b6; --rd:#facc15; --wr:#fb7185; --pow:#fb7185;
+  --ok:#4ade80; --warn:#fbbf24; --bad:#f43f5e; --info:#60a5fa;
+  --accent:#38bdf8; --accent2:#818cf8;
+  --r:18px; --font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; --fontd:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:13.5px/1.45 var(--font);-webkit-font-smoothing:antialiased;user-select:none}
+body::before{content:"";position:fixed;inset:-20%;pointer-events:none;z-index:0;
+  background:radial-gradient(40% 35% at 18% 8%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 70%),radial-gradient(35% 35% at 92% 18%,color-mix(in srgb,var(--accent2) 14%,transparent),transparent 70%),radial-gradient(40% 40% at 70% 110%,rgba(74,222,128,.06),transparent 70%);
+  animation:aurora 30s ease-in-out infinite alternate;transition:opacity .6s}
+body.noaurora::before{opacity:.35;animation:none}
+@keyframes aurora{to{transform:translate3d(3%,-2%,0) scale(1.05)}}
+.num{font-variant-numeric:tabular-nums}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:rgba(var(--fg),.08);border-radius:10px;border:3px solid transparent;background-clip:content-box}::-webkit-scrollbar-thumb:hover{background-color:rgba(var(--fg),.16)}
+button{font-family:var(--font)}
+
+/* ---------- title bar ---------- */
+.app{position:relative;z-index:1;height:100%;display:grid;grid-template-rows:42px 1fr;grid-template-columns:232px 1fr}
+.titlebar{grid-column:1/-1;display:flex;align-items:center;height:42px;padding-left:14px;border-bottom:1px solid var(--border);background:rgba(var(--bgr),.55);backdrop-filter:blur(20px)}
+.titlebar .drag{flex:1;align-self:stretch;display:flex;align-items:center;gap:10px;min-width:0}
+.brand{display:flex;align-items:center;gap:9px;font:600 13px var(--fontd);letter-spacing:.2px;white-space:nowrap}
+.brand svg{width:22px;height:22px;flex:none;filter:drop-shadow(0 0 8px color-mix(in srgb,var(--accent) 45%,transparent))}
+.brand small{font-weight:400;color:var(--dim)}
+.pill{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);padding:4px 11px;border-radius:99px;background:var(--surface);border:1px solid var(--border);white-space:nowrap;cursor:pointer;transition:background .15s,border-color .15s}
+.pill:hover{background:var(--surface2);border-color:var(--border2)}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);flex:none}
+.pill.warn i{background:var(--warn);box-shadow:0 0 8px var(--warn)} .pill.bad i{background:var(--bad);box-shadow:0 0 8px var(--bad);animation:blink 1s infinite}
+.pill.paused i{background:var(--dim);box-shadow:none}
+@keyframes blink{50%{opacity:.3}}
+.tbtns{display:flex;height:100%;align-items:stretch}
+.tb{width:44px;height:100%;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:default;transition:background .15s,color .15s;position:relative}
+.tb:hover{background:rgba(var(--fg),.07);color:var(--text)}
+.tb.close:hover{background:#e81123;color:#fff}
+.tb.on{color:var(--accent)}
+.tb svg{width:15px;height:15px}
+.tsep{width:1px;background:var(--border);margin:11px 4px}
+[data-tip]:hover::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);right:0;background:rgba(var(--pop),.96);border:1px solid var(--border2);color:var(--text);font-size:11.5px;padding:5px 9px;border-radius:8px;white-space:nowrap;z-index:50;pointer-events:none}
+
+/* ---------- sidebar ---------- */
+.side{border-right:1px solid var(--border);padding:12px 12px;display:flex;flex-direction:column;gap:2px;background:rgba(var(--bgr),.35);overflow:auto}
+.nav{display:flex;align-items:center;gap:12px;padding:8.5px 12px;border-radius:11px;color:var(--muted);cursor:pointer;position:relative;transition:background .15s,color .15s;font-weight:500}
+.nav:hover{background:var(--surface2);color:var(--text)}
+.nav.on{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 15%,transparent),color-mix(in srgb,var(--accent) 2%,transparent));color:var(--text)}
+.nav.on::before{content:"";position:absolute;left:-12px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+.nav svg{width:18px;height:18px;flex:none}
+.nav .val{margin-left:auto;font-size:12px;color:var(--dim)}
+.nav.on .val{color:var(--muted)}
+.badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:99px;font:700 11px var(--font);display:grid;place-items:center;color:#0b0e17;background:var(--ok)}
+.badge.warn{background:var(--warn)} .badge.bad{background:var(--bad);color:#fff} .badge.zero{background:transparent;color:var(--ok);border:1px solid rgba(74,222,128,.35)}
+.side .label{font-size:10.5px;letter-spacing:1.3px;text-transform:uppercase;color:var(--dim);margin:14px 12px 4px;font-weight:600}
+.sysbox{padding:12px;border-radius:14px;background:var(--surface);border:1px solid var(--border);font-size:12px;margin-top:8px}
+.sysbox .h{font:600 13.5px var(--fontd);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sysbox .o{color:var(--dim);margin-bottom:8px;line-height:1.35}
+.sysbox .r{display:flex;justify-content:space-between;color:var(--muted);padding:2px 0}
+.sysbox .r b{color:var(--text);font-weight:500}
+.spacer{flex:1;min-height:10px}
+
+/* ---------- main ---------- */
+main{overflow:auto;padding:22px 26px 30px;position:relative}
+.vh{display:flex;align-items:flex-end;gap:16px;margin-bottom:18px;min-height:34px}
+.vh h1{font:600 24px var(--fontd);margin:0;letter-spacing:-.2px;white-space:nowrap}
+.vh .s{color:var(--dim);font-size:13px;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.view{display:none;animation:fadein .35s ease}
+.view.on{display:block}
+@keyframes fadein{from{opacity:0;transform:translateY(6px)}}
+.g{display:grid;gap:14px}
+.c4{grid-template-columns:repeat(4,minmax(0,1fr))}.c3{grid-template-columns:repeat(3,minmax(0,1fr))}.c2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.c21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+@media(max-width:1250px){.c4{grid-template-columns:repeat(2,minmax(0,1fr))}.c21{grid-template-columns:1fr}}
+@media(max-width:1100px){.c3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mt{margin-top:14px}
+.card{position:relative;border-radius:var(--r);padding:16px 18px;background:linear-gradient(180deg,rgba(var(--fg),.04),rgba(var(--fg),.015));border:1px solid var(--border);box-shadow:0 1px 0 rgba(var(--fg),.04) inset,0 10px 30px -12px rgba(0,0,0,.6);min-width:0;overflow:hidden}
+.card.hl::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(60% 80% at 0% 0%,var(--glow,transparent),transparent 60%);opacity:.5}
+.ch{display:flex;align-items:center;gap:10px;margin-bottom:12px;min-height:22px}
+.ch h3{margin:0;font:600 12px var(--font);letter-spacing:1.1px;text-transform:uppercase;color:var(--muted)}
+.ch .x{margin-left:auto;font-size:12px;color:var(--dim);white-space:nowrap}
+.link{cursor:pointer;color:var(--muted)!important}.link:hover{color:var(--text)!important}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border2);background:var(--surface2);color:var(--text);border-radius:10px;padding:7px 13px;font:500 12.5px var(--font);cursor:pointer;transition:background .15s,border-color .15s,transform .1s;white-space:nowrap}
+.btn:hover{background:rgba(var(--fg),.08)} .btn:active{transform:scale(.97)}
+.btn svg{width:14px;height:14px}
+.btn.pri{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#07090f;font-weight:600}
+.btn.pri:hover{filter:brightness(1.1)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--muted)} .btn.ghost:hover{color:var(--text);background:var(--surface2)}
+.btn.danger:hover{border-color:rgba(244,63,94,.5);color:#fecdd3}
+.btn:disabled{opacity:.45;pointer-events:none}
+
+/* gauge cards */
+.gc{display:flex;flex-direction:column;cursor:pointer;transition:border-color .2s,transform .2s}
+.gc:hover{border-color:var(--border2);transform:translateY(-1px)}
+.gc .top{display:flex;align-items:center;gap:16px}
+.gc .head{display:flex;align-items:baseline;gap:10px;margin-bottom:10px;min-width:0}
+.gc .head .t{flex:none;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);font-weight:600}
+.gc .head .n{margin:0;flex:1;text-align:right;font-size:12.5px;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gauge{position:relative;width:104px;height:104px;flex:none}
+.gauge svg{display:block;width:100%;height:100%}
+.gc .gauge{width:92px;height:92px}
+.gauge .gv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:4px}
+.gauge .gv b{font:600 26px var(--fontd);letter-spacing:-.5px;line-height:1}
+.gc .gauge .gv b{font-size:23px}
+.gauge .gv b small{font-size:13px;color:var(--muted);font-weight:500;margin-left:1px}
+.gauge .gv span{font-size:10.5px;color:var(--dim);margin-top:3px;text-transform:uppercase;letter-spacing:.8px}
+.gauge .arc{transition:stroke-dashoffset .7s cubic-bezier(.2,.8,.2,1)}
+.kv{display:flex;flex-direction:column;gap:7px;min-width:0}
+.kv>div{display:flex;flex-direction:column;line-height:1.2}
+.kv span{font-size:11px;color:var(--dim);white-space:nowrap}
+.kv b{font:600 15px var(--fontd);white-space:nowrap}
+.spark{width:100%;height:46px;display:block;margin-top:12px}
+
+/* charts */
+.chartbox{position:relative}
+canvas.chart{width:100%;display:block;cursor:crosshair}
+.h200{height:200px}.h240{height:240px}.h280{height:280px}.h120{height:120px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:7px}
+.legend i{width:9px;height:9px;border-radius:3px}
+.legend b{color:var(--text);font-weight:600}
+.tip{position:fixed;pointer-events:none;background:rgba(var(--pop),.94);backdrop-filter:blur(10px);border:1px solid var(--border2);border-radius:10px;padding:8px 10px;font-size:12px;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.5);display:none;z-index:60}
+.tip .tt{color:var(--dim);font-size:11px;margin-bottom:4px}
+.tip div.r{display:flex;align-items:center;gap:7px;margin-top:2px}
+.tip i{width:8px;height:8px;border-radius:2px}
+.tip b{margin-left:auto;padding-left:14px;font-weight:600}
+
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{flex:1;min-width:110px;padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border)}
+.stat span{display:block;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.9px}
+.stat b{font:600 18px var(--fontd);letter-spacing:-.2px}
+.stat b small{font-size:12px;color:var(--muted);font-weight:500;margin-left:2px}
+
+.cores{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.core{padding:10px 12px 6px;border-radius:12px;background:var(--surface);border:1px solid var(--border)}
+.core .r{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
+.core .r b{color:var(--text);font-weight:600}
+.core canvas{width:100%;height:42px;display:block;margin-top:4px}
+.heat{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.heat div{aspect-ratio:1.6;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:600;transition:background .5s;border:1px solid var(--border)}
+
+.bar{height:8px;border-radius:99px;background:rgba(var(--fg),.05);overflow:hidden}
+.bar>div{height:100%;border-radius:99px;transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.stack{display:flex;height:14px;border-radius:8px;overflow:hidden;background:rgba(var(--fg),.05);gap:2px}
+.stack>div{transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.dcard{display:flex;gap:16px;align-items:center}
+.dcard .meta{flex:1;min-width:0}
+.dcard .nm{font:600 16px var(--fontd)}
+.dcard .nm span{font:500 11.5px var(--font);color:var(--dim);margin-left:6px;padding:2px 7px;border-radius:6px;background:var(--surface2)}
+.dline{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:6px}
+.dline b{color:var(--text);font-weight:500}
+.list .row{display:flex;align-items:center;gap:12px;padding:10px 4px;border-top:1px solid var(--border)}
+.list .row:first-child{border-top:0}
+.list .row .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.list .row .sub{color:var(--dim);font-size:12px}
+.avatar{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font:700 12px var(--fontd);flex:none;color:#0b0e17}
+table{width:100%;border-collapse:collapse}
+th{font:600 11px var(--font);letter-spacing:.9px;text-transform:uppercase;color:var(--dim);text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);cursor:pointer;white-space:nowrap}
+th:hover{color:var(--muted)} th.on{color:var(--text)} th.n,td.n{text-align:right}
+td{padding:8px 10px;border-bottom:1px solid rgba(var(--fg),.035);white-space:nowrap}
+td.nm{max-width:0;width:45%;overflow:hidden;text-overflow:ellipsis}
+td.nm .cell{display:flex;align-items:center;gap:10px}
+td.nm .cell span{overflow:hidden;text-overflow:ellipsis}
+td .cnt{color:var(--dim);font-size:11.5px}
+td .mb{display:inline-block;width:70px;height:5px;border-radius:9px;background:rgba(var(--fg),.06);vertical-align:middle;margin-right:10px;overflow:hidden}
+td .mb>i{display:block;height:100%;border-radius:9px;transition:width .6s}
+tbody tr{transition:background .15s} tbody tr:hover{background:rgba(var(--fg),.03)}
+.search{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:0 12px;height:34px;width:260px;flex:none}
+.search:focus-within{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+.search input{background:transparent;border:0;outline:0;color:var(--text);font:13px var(--font);flex:1;user-select:text;min-width:0}
+.search svg{width:15px;height:15px;color:var(--dim)}
+.empty{color:var(--dim);text-align:center;padding:40px 0}
+
+/* ---------- overview health chip ---------- */
+.hchip{display:flex;align-items:center;gap:12px;padding:6px 14px 6px 6px;border-radius:99px;background:var(--surface);border:1px solid var(--border);cursor:pointer;transition:border-color .2s,background .2s;flex:none}
+.hchip:hover{border-color:var(--border2);background:var(--surface2)}
+.hchip .sc{width:38px;height:38px;position:relative}
+.hchip .sc b{position:absolute;inset:0;display:grid;place-items:center;font:700 12.5px var(--fontd)}
+.hchip .tx{font-size:12px;color:var(--muted);line-height:1.25}
+.hchip .tx b{display:block;color:var(--text);font-size:13px}
+
+/* ---------- advice ---------- */
+.hero{display:flex;gap:26px;align-items:center;padding:22px 24px}
+.hero .ring{width:150px;height:150px;position:relative;flex:none}
+.hero .ring .v{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.hero .ring .v b{font:700 44px var(--fontd);letter-spacing:-1.5px;line-height:1}
+.hero .ring .v span{font-size:11px;color:var(--dim);letter-spacing:1px;text-transform:uppercase;margin-top:4px}
+.hero h2{margin:0 0 4px;font:600 22px var(--fontd);letter-spacing:-.2px}
+.hero p{margin:0 0 14px;color:var(--muted);max-width:560px}
+.counts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.cnt{display:flex;align-items:center;gap:7px;padding:5px 11px;border-radius:99px;font-size:12px;background:var(--surface);border:1px solid var(--border);color:var(--muted)}
+.cnt i{width:8px;height:8px;border-radius:50%}
+.cnt b{color:var(--text)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 12px}
+.chip{padding:6px 13px;border-radius:99px;font:500 12.5px var(--font);color:var(--muted);background:transparent;border:1px solid var(--border);cursor:pointer;transition:all .15s}
+.chip:hover{color:var(--text);border-color:var(--border2)}
+.chip.on{color:#07090f;background:var(--text);border-color:var(--text)}
+.chip small{opacity:.7;margin-left:4px}
+.rec{display:flex;gap:16px;padding:16px 18px 16px 20px;margin-bottom:10px;align-items:flex-start;animation:fadein .35s ease both}
+.rec::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--sev)}
+.rec .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--sev) 14%,transparent);color:var(--sev)}
+.rec .ic svg{width:20px;height:20px}
+.rec .body{flex:1;min-width:0}
+.rec .tt{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rec .tt b{font:600 15px var(--fontd)}
+.sevtag{font:600 10.5px var(--font);letter-spacing:.8px;text-transform:uppercase;padding:2px 8px;border-radius:6px;color:var(--sev);background:color-mix(in srgb,var(--sev) 13%,transparent)}
+.cattag{font-size:11.5px;color:var(--dim)}
+.rec p{margin:6px 0 0;color:var(--muted);line-height:1.5}
+.rec .metric{margin-left:auto;font:600 20px var(--fontd);color:var(--sev);white-space:nowrap;text-align:right}
+.rec .metric small{display:block;font:500 11px var(--font);color:var(--dim);letter-spacing:.5px}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.tag{font-size:12px;padding:3px 9px;border-radius:7px;background:var(--surface2);border:1px solid var(--border);color:var(--tagc)}
+.tag em{font-style:normal;color:var(--dim);margin-left:5px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.acts .btn.ghost{margin-left:auto}
+.okgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}
+.okit{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:12.5px}
+.okit svg{width:16px;height:16px;color:var(--ok);flex:none;margin-top:1px}
+.okit b{display:block;font-weight:600;font-size:13px}
+.okit span{color:var(--dim)}
+.allgood{text-align:center;padding:34px 20px}
+.allgood svg{width:46px;height:46px;color:var(--ok);margin-bottom:8px}
+.allgood b{display:block;font:600 17px var(--fontd)}
+.allgood span{color:var(--dim)}
+
+/* ---------- settings ---------- */
+.set{max-width:860px}
+.set .card{padding:6px 20px;margin-bottom:14px}
+.set h4{margin:14px 0 4px;font:600 12px var(--font);letter-spacing:1.1px;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:10px}
+.set h4 svg{width:16px;height:16px;color:var(--accent)}
+.srow{display:flex;align-items:center;gap:20px;padding:13px 0;border-top:1px solid var(--border)}
+.set h4+.srow{border-top:0}
+.srow .lb{flex:1;min-width:0}
+.srow .lb b{display:block;font-weight:500}
+.srow .lb span{font-size:12px;color:var(--dim)}
+.seg{display:flex;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:3px;flex:none}
+.seg button{border:0;background:transparent;color:var(--muted);font:500 12px var(--font);padding:5px 12px;border-radius:7px;cursor:pointer}
+.seg button.on{background:rgba(var(--fg),.1);color:var(--text)}
+.tg{width:42px;height:24px;border-radius:99px;border:0;background:rgba(var(--fg),.12);position:relative;cursor:pointer;flex:none;transition:background .2s}
+.tg::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s cubic-bezier(.2,.8,.2,1);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.tg[aria-checked="true"]{background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.tg[aria-checked="true"]::after{transform:translateX(18px)}
+.tg:disabled{opacity:.4;cursor:not-allowed}
+.sw{display:flex;gap:10px;flex:none}
+.sw button{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;background:linear-gradient(135deg,var(--a),var(--b));transition:transform .15s;outline-offset:3px}
+.sw button:hover{transform:scale(1.1)}
+.sw button.on{outline:2px solid var(--text)}
+.rng{display:flex;align-items:center;gap:12px;flex:none;width:300px}
+.rng input{flex:1;-webkit-appearance:none;appearance:none;height:6px;border-radius:99px;background:linear-gradient(90deg,var(--accent) var(--p,50%),rgba(var(--fg),.1) var(--p,50%));outline:0;cursor:pointer}
+.rng input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 30%,transparent),0 2px 6px rgba(0,0,0,.4)}
+.rng b{width:54px;text-align:right;font:600 14px var(--fontd)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:12.5px;color:var(--muted);padding:8px 0 14px}
+kbd{font:600 11.5px var(--font);padding:2px 8px;border-radius:6px;background:var(--surface2);border:1px solid var(--border2);color:var(--text);border-bottom-width:2px}
+.priv{display:flex;flex-direction:column;gap:8px;padding:8px 0 16px;color:var(--muted);font-size:12.5px}
+.priv div{display:flex;gap:10px;align-items:flex-start}
+.priv svg{width:16px;height:16px;color:var(--ok);flex:none;margin-top:1px}
+
+/* ---------- modal / toast ---------- */
+.modal{position:fixed;inset:0;background:rgba(3,5,10,.6);backdrop-filter:blur(6px);display:none;place-items:center;z-index:80}
+.modal.on{display:grid;animation:fadein .2s}
+.mbox{width:min(720px,92vw);max-height:86vh;overflow:auto;border-radius:20px;background:linear-gradient(180deg,var(--mb1),var(--mb2));border:1px solid var(--border2);box-shadow:0 30px 80px rgba(0,0,0,.6);padding:22px 24px}
+.mbox h2{margin:0 0 2px;font:600 20px var(--fontd)}
+.mbox .s{color:var(--dim);margin-bottom:16px}
+.stbl td,.stbl th{padding:8px 10px;cursor:default}
+.stbl td:first-child{color:var(--muted)}
+.mfoot{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+.toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:90;pointer-events:none}
+.toast{pointer-events:auto;display:flex;gap:12px;align-items:flex-start;width:340px;padding:12px 14px;border-radius:14px;background:rgba(var(--pop),.96);border:1px solid var(--border2);box-shadow:0 12px 32px rgba(0,0,0,.5);animation:tin .35s cubic-bezier(.2,.8,.2,1);position:relative;overflow:hidden;cursor:pointer}
+.toast::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--sev,var(--accent))}
+.toast .ic{color:var(--sev,var(--accent));flex:none}
+.toast .ic svg{width:18px;height:18px}
+.toast b{display:block;font-weight:600}
+.toast span{font-size:12.5px;color:var(--muted)}
+.toast.out{animation:tout .3s forwards}
+@keyframes tin{from{opacity:0;transform:translateX(30px)}}
+@keyframes tout{to{opacity:0;transform:translateX(30px)}}
+
+.grip{position:fixed;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;z-index:20;background:linear-gradient(135deg,transparent 55%,rgba(var(--fg),.14) 55%,rgba(var(--fg),.14) 62%,transparent 62%,transparent 72%,rgba(var(--fg),.14) 72%,rgba(var(--fg),.14) 79%,transparent 79%)}
+
+
+/* ---------- jasny motyw ---------- */
+body.light{--bg:#eef1f7;--fg:20,28,48;--bgr:248,250,253;--pop:255,255,255;--mb1:#ffffff;--mb2:#f5f7fb;--tagc:#3b4458;
+  --text:#151b2b;--muted:#566075;--dim:#8a93a7;--surface:rgba(255,255,255,.7);--surface2:rgba(20,28,48,.05);--border:rgba(20,28,48,.09);--border2:rgba(20,28,48,.16);--ok:#16a34a;--warn:#d97706;--bad:#e11d48;color-scheme:light}
+body.light .card{background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,255,255,.78));box-shadow:0 1px 2px rgba(20,28,48,.05),0 10px 28px -16px rgba(20,28,48,.28)}
+body.light::before{opacity:.55}
+body.light .tb.close:hover{color:#fff}
+body.light .toast,body.light .tip,body.light [data-tip]:hover::after{box-shadow:0 10px 28px rgba(20,28,48,.18)}
+/* ---------- czujniki rozszerzone ---------- */
+.hxs{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;padding:4px 0 16px;font-size:12.5px;color:var(--muted)}
+.hxs b{color:var(--text);font-weight:600}
+.hxs .y{color:var(--ok)} .hxs .n{color:var(--warn)}
+.hbadge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:99px;background:var(--surface2);border:1px solid var(--border);color:var(--muted);white-space:nowrap}
+.hbadge.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 35%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.hbadge.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 35%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.hbadge.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,transparent);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.dh{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:60%}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ===== TITLE BAR ===== -->
+  <div class="titlebar">
+    <div class="drag pywebview-drag-region" id="drag">
+      <div class="brand">
+        <svg viewBox="0 0 64 64"><defs><linearGradient id="lgBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a2240"/><stop offset="1" stop-color="#0b0f1e"/></linearGradient><linearGradient id="lgLn" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#38bdf8"/><stop offset=".55" stop-color="#818cf8"/><stop offset="1" stop-color="#f472b6"/></linearGradient></defs>
+          <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#lgBg)" stroke="rgba(255,255,255,.18)" stroke-width="1.5"/>
+          <rect x="14" y="40" width="6" height="10" rx="2" fill="#38bdf8" opacity=".35"/><rect x="24" y="34" width="6" height="16" rx="2" fill="#818cf8" opacity=".35"/><rect x="34" y="38" width="6" height="12" rx="2" fill="#a78bfa" opacity=".35"/><rect x="44" y="30" width="6" height="20" rx="2" fill="#f472b6" opacity=".35"/>
+          <polyline points="10,32 20,32 26,16 34,44 40,28 44,32 54,32" fill="none" stroke="url(#lgLn)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Monitor Systemu<small id="tbHost"></small>
+      </div>
+      <div class="pill" id="health" title="Pokaż zalecenia"><i></i><span>Uruchamianie…</span></div>
+    </div>
+    <div class="tbtns">
+      <button class="tb" id="bPause" data-tip="Wstrzymaj (Spacja)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+      <div class="tsep"></div>
+      <button class="tb" id="bMin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 12h14"/></svg></button>
+      <button class="tb" id="bMax"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg></button>
+      <button class="tb close" id="bClose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+  </div>
+
+  <!-- ===== SIDEBAR ===== -->
+  <aside class="side">
+    <div class="nav" data-view="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>Przegląd</div>
+    <div class="nav" data-view="advice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L19 8.2l-3.8 3.4 1.1 5L12 14l-4.3 2.6 1.1-5L5 8.2l5.1-.6z"/><path d="M5 20h14"/></svg>Zalecenia<span class="badge zero" id="advBadge">✓</span></div>
+    <div class="label">Podzespoły</div>
+    <div class="nav" data-view="cpu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>Procesor<span class="val num" id="nvCpu"></span></div>
+    <div class="nav" data-view="gpu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="9" cy="12" r="3"/><path d="M15 10h3M15 14h3M6 18v2M18 18v2"/></svg>Grafika<span class="val num" id="nvGpu"></span></div>
+    <div class="nav" data-view="mem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 11v2M10 11v2M14 11v2M18 11v2M5 17v3M19 17v3"/></svg>Pamięć<span class="val num" id="nvMem"></span></div>
+    <div class="nav" data-view="net"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>Sieć<span class="val num" id="nvNet"></span></div>
+    <div class="nav" data-view="disk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Dyski<span class="val num" id="nvDisk"></span></div>
+    <div class="nav" data-view="procs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>Procesy<span class="val num" id="nvProcs"></span></div>
+    <div class="spacer"></div>
+    <div class="nav" data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Ustawienia</div>
+    <div class="sysbox">
+      <div class="h" id="sbHost">—</div>
+      <div class="o" id="sbOs">—</div>
+      <div class="r"><span>Czas pracy</span><b class="num" id="sbUp">—</b></div>
+      <div class="r"><span>Godzina</span><b class="num" id="sbClock">—</b></div>
+    </div>
+  </aside>
+
+  <!-- ===== MAIN ===== -->
+  <main id="main">
+    <!-- OVERVIEW -->
+    <section class="view" id="v-overview">
+      <div class="vh"><h1 id="greet">Przegląd</h1><div class="s" id="ovSub"></div>
+        <div class="hchip" data-go="advice" id="ovHealth"><div class="sc" id="ovScore"></div><div class="tx"><b id="ovGrade">Analiza…</b><span id="ovAdv">Zalecenia</span></div></div></div>
+      <div class="g c4">
+        <div class="card gc hl" data-go="cpu" style="--glow:rgba(56,189,248,.25)"><div class="head"><div class="t">Procesor</div><div class="n" id="oCpuN">—</div></div><div class="top"><div class="gauge" id="gCpu"></div><div class="kv"><div><span>Taktowanie</span><b class="num" id="oCpuF">—</b></div><div><span id="oCpuML">Maks. wątek</span><b class="num" id="oCpuM">—</b></div></div></div><canvas class="spark" id="sCpu"></canvas></div>
+        <div class="card gc hl" data-go="gpu" style="--glow:rgba(74,222,128,.22)"><div class="head"><div class="t">Karta graficzna</div><div class="n" id="oGpuN">—</div></div><div class="top"><div class="gauge" id="gGpu"></div><div class="kv"><div><span>Temperatura</span><b class="num" id="oGpuT">—</b></div><div><span>Moc</span><b class="num" id="oGpuP">—</b></div></div></div><canvas class="spark" id="sGpu"></canvas></div>
+        <div class="card gc hl" data-go="mem" style="--glow:rgba(192,132,252,.24)"><div class="head"><div class="t">Pamięć RAM</div><div class="n" id="oRamN">—</div></div><div class="top"><div class="gauge" id="gRam"></div><div class="kv"><div><span>Użyte</span><b class="num" id="oRamU">—</b></div><div><span>Dostępne</span><b class="num" id="oRamA">—</b></div></div></div><canvas class="spark" id="sRam"></canvas></div>
+        <div class="card gc hl" data-go="gpu" style="--glow:rgba(251,191,36,.2)"><div class="head"><div class="t">Pamięć VRAM</div><div class="n" id="oVramN">—</div></div><div class="top"><div class="gauge" id="gVram"></div><div class="kv"><div><span>Użyte</span><b class="num" id="oVramU">—</b></div><div><span>Wolne</span><b class="num" id="oVramF">—</b></div></div></div><canvas class="spark" id="sVram"></canvas></div>
+      </div>
+      <div class="g c2 mt">
+        <div class="card"><div class="ch"><h3>Obciążenie</h3><span class="x" id="ovLoadX"></span></div><div class="chartbox"><canvas class="chart h200" id="cOvLoad"></canvas></div><div class="legend" id="lgOvLoad"></div></div>
+        <div class="card"><div class="ch"><h3>Sieć</h3><span class="x" id="ovNetX"></span></div><div class="chartbox"><canvas class="chart h200" id="cOvNet"></canvas></div><div class="legend" id="lgOvNet"></div></div>
+      </div>
+      <div class="g c21 mt">
+        <div class="card"><div class="ch"><h3>Najbardziej aktywne procesy</h3><span class="x link" data-go="procs">Wszystkie →</span></div><div class="list" id="ovProcs"></div></div>
+        <div class="card"><div class="ch"><h3>Dyski</h3><span class="x num" id="ovDiskX"></span></div><div id="ovDisks"></div></div>
+      </div>
+    </section>
+
+    <!-- ADVICE -->
+    <section class="view" id="v-advice">
+      <div class="vh"><h1>Zalecenia</h1><div class="s">Analiza na żywo + przegląd systemu co 5 minut. Nic nie jest zmieniane bez Twojej decyzji.</div></div>
+      <div class="card hero">
+        <div class="ring" id="advRing"></div>
+        <div style="flex:1;min-width:0">
+          <h2 id="advTitle">Analizuję komputer…</h2>
+          <p id="advText">Sprawdzam obciążenie, pamięć, temperatury, miejsce na dysku i ustawienia systemu.</p>
+          <div class="counts" id="advCounts"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn pri" id="bRescan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Analizuj ponownie</button>
+            <button class="btn" data-act="report"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Zapisz raport</button>
+            <button class="btn ghost" id="bRestore" style="display:none"></button>
+          </div>
+        </div>
+      </div>
+      <div class="chips" id="advChips"></div>
+      <div id="advList"></div>
+      <div class="card mt"><div class="ch"><h3>Sprawdzone i w porządku</h3><span class="x" id="okCount"></span></div><div class="okgrid" id="okList"></div></div>
+    </section>
+
+    <!-- CPU -->
+    <section class="view" id="v-cpu">
+      <div class="vh"><h1>Procesor</h1><div class="s" id="cpuSub"></div></div>
+      <div class="stats" id="cpuStats"></div>
+      <div class="card mt"><div class="ch"><h3>Użycie i taktowanie</h3><span class="x" id="cpuX"></span></div><div class="chartbox"><canvas class="chart h280" id="cCpu"></canvas></div><div class="legend" id="lgCpu"></div></div>
+      <div class="g c21 mt">
+        <div class="card"><div class="ch"><h3>Wątki logiczne</h3><span class="x" id="coreX"></span></div><div class="cores" id="cores"></div></div>
+        <div class="card"><div class="ch"><h3>Mapa obciążenia</h3></div><div class="heat" id="heat"></div><div class="ch mt"><h3>Taktowanie</h3></div><div class="chartbox"><canvas class="chart h120" id="cFreq"></canvas></div></div>
+      </div>
+    </section>
+
+    <!-- GPU -->
+    <section class="view" id="v-gpu">
+      <div class="vh"><h1>Karta graficzna</h1><div class="s" id="gpuSub"></div></div>
+      <div id="gpuBody">
+        <div class="g c4">
+          <div class="card gc"><div class="head"><div class="t">Obciążenie</div></div><div class="top"><div class="gauge" id="ggUtil"></div><div class="kv"><div><span>Kontroler pamięci</span><b class="num" id="gMemCtl">—</b></div><div><span>Sterownik</span><b class="num" id="gDrv">—</b></div></div></div></div>
+          <div class="card gc"><div class="head"><div class="t">Temperatura</div></div><div class="top"><div class="gauge" id="ggTemp"></div><div class="kv"><div><span>Wentylator</span><b class="num" id="gFan">—</b></div><div><span>Maks. w sesji</span><b class="num" id="gTmax">—</b></div></div></div></div>
+          <div class="card gc"><div class="head"><div class="t">Pobór mocy</div></div><div class="top"><div class="gauge" id="ggPow"></div><div class="kv"><div><span>Limit</span><b class="num" id="gPlim">—</b></div><div><span>Maks. w sesji</span><b class="num" id="gPmax">—</b></div></div></div></div>
+          <div class="card gc"><div class="head"><div class="t">VRAM</div></div><div class="top"><div class="gauge" id="ggVram"></div><div class="kv"><div><span>Użyte</span><b class="num" id="gVu">—</b></div><div><span>Łącznie</span><b class="num" id="gVt">—</b></div></div></div></div>
+        </div>
+        <div class="card mt"><div class="ch"><h3>Obciążenie, temperatura, moc</h3><span class="x" id="gpuX"></span></div><div class="chartbox"><canvas class="chart h280" id="cGpu"></canvas></div><div class="legend" id="lgGpu"></div></div>
+        <div class="g c2 mt">
+          <div class="card"><div class="ch"><h3>Zegary</h3></div><div class="chartbox"><canvas class="chart h200" id="cClk"></canvas></div><div class="legend" id="lgClk"></div></div>
+          <div class="card"><div class="ch"><h3>Pamięć VRAM</h3></div><div class="chartbox"><canvas class="chart h200" id="cVram"></canvas></div><div class="legend" id="lgVram"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MEMORY -->
+    <section class="view" id="v-mem">
+      <div class="vh"><h1>Pamięć</h1><div class="s" id="memSub"></div></div>
+      <div class="stats" id="memStats"></div>
+      <div class="card mt"><div class="ch"><h3>Podział pamięci RAM</h3><span class="x num" id="memX"></span></div>
+        <div class="stack"><div id="mbUsed" style="background:linear-gradient(90deg,var(--ram),var(--ram2))"></div><div id="mbFree" style="background:rgba(255,255,255,.08)"></div></div>
+        <div class="legend"><span><i style="background:var(--ram)"></i>W użyciu<b class="num" id="mlU"></b></span><span><i style="background:rgba(255,255,255,.2)"></i>Dostępne<b class="num" id="mlA"></b></span><span><i style="background:var(--temp)"></i>Plik wymiany<b class="num" id="mlS"></b></span></div>
+      </div>
+      <div class="g c21 mt">
+        <div class="card"><div class="ch"><h3>Historia użycia</h3></div><div class="chartbox"><canvas class="chart h240" id="cMem"></canvas></div><div class="legend" id="lgMem"></div></div>
+        <div class="card"><div class="ch"><h3>Najwięcej pamięci</h3></div><div class="list" id="memProcs"></div></div>
+      </div>
+    </section>
+
+    <!-- NETWORK -->
+    <section class="view" id="v-net">
+      <div class="vh"><h1>Sieć</h1><div class="s">Ruch na aktywnych kartach sieciowych</div></div>
+      <div class="stats" id="netStats"></div>
+      <div class="card mt"><div class="ch"><h3>Przepustowość</h3><span class="x" id="netX"></span></div><div class="chartbox"><canvas class="chart h280" id="cNet"></canvas></div><div class="legend" id="lgNet"></div></div>
+      <div class="card mt"><div class="ch"><h3>Karty sieciowe</h3></div><div class="list" id="ifaces"></div></div>
+    </section>
+
+    <!-- DISKS -->
+    <section class="view" id="v-disk">
+      <div class="vh"><h1>Dyski</h1><div class="s">Zajętość partycji i aktywność odczytu/zapisu</div></div>
+      <div class="g c3" id="diskCards"></div>
+      <div class="card mt"><div class="ch"><h3>Stan zdrowia dysków</h3><span class="x" id="dhX">sprawdzane co 5 min</span></div><div class="list" id="dhList"><div class="empty">Sprawdzam…</div></div></div>
+      <div class="card mt"><div class="ch"><h3>Aktywność</h3><span class="x" id="diskX"></span></div><div class="chartbox"><canvas class="chart h280" id="cDisk"></canvas></div><div class="legend" id="lgDisk"></div></div>
+      <div class="card mt"><div class="ch"><h3>Co zajmuje miejsce</h3><span class="x">sprawdzane co 5 min</span></div><div class="list" id="spaceList"></div></div>
+    </section>
+
+    <!-- PROCESSES -->
+    <section class="view" id="v-procs">
+      <div class="vh"><h1>Procesy</h1><div class="s" id="procSub"></div><div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="pq" placeholder="Szukaj procesu…" spellcheck="false"></div><button class="btn" data-tool="taskmgr">Menedżer zadań</button></div>
+      <div class="card" style="padding:6px 8px">
+        <table><thead><tr><th data-s="name">Nazwa</th><th class="n" data-s="count">Instancje</th><th class="n on" data-s="cpu">CPU ↓</th><th class="n" data-s="mem">Pamięć</th></tr></thead><tbody id="ptb"></tbody></table>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view" id="v-settings">
+      <div class="vh"><h1>Ustawienia</h1><div class="s">Zmiany zapisują się automatycznie</div></div>
+      <div class="set">
+        <div class="card">
+          <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18c1.7 0 2-1 2-2s-1-1.5-1-3 1-2 3-2h2a3 3 0 0 0 3-3c0-4.4-4-8-9-8z"/><circle cx="8" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="7" r="1" fill="currentColor"/><circle cx="16" cy="10" r="1" fill="currentColor"/></svg>Wygląd</h4>
+          <div class="srow"><div class="lb"><b>Motyw</b><span>Systemowy podąża za trybem jasnym/ciemnym Windows</span></div><div class="seg" id="segTheme"><button data-v="dark">Ciemny</button><button data-v="light">Jasny</button><button data-v="auto">Systemowy</button></div></div>
+          <div class="srow"><div class="lb"><b>Język</b><span>Język interfejsu, zasobnika i powiadomień</span></div><div class="seg" id="segLang"><button data-v="auto">Systemowy</button><button data-v="pl" translate="no">Polski</button><button data-v="en" translate="no">English</button><button data-v="de" translate="no">Deutsch</button><button data-v="es" translate="no">Español</button></div></div>
+          <div class="srow"><div class="lb"><b>Kolor akcentu</b><span>Podświetlenia, przyciski i przełączniki</span></div><div class="sw" id="swAccent"></div></div>
+          <div class="srow"><div class="lb"><b>Animowane tło</b><span>Delikatna, ruchoma poświata za interfejsem</span></div><button class="tg" role="switch" data-pref="aurora"></button></div>
+        </div>
+        <div class="card">
+          <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Odświeżanie i wykresy</h4>
+          <div class="srow"><div class="lb"><b>Częstotliwość odświeżania</b><span>Częściej = płynniej, rzadziej = mniejsze obciążenie</span></div><div class="seg" id="segInt"><button data-v="500">0,5 s</button><button data-v="1000">1 s</button><button data-v="2000">2 s</button><button data-v="5000">5 s</button></div></div>
+          <div class="srow"><div class="lb"><b>Zakres wykresów</b><span>Ile historii pokazują wykresy</span></div><div class="seg" id="segWin"><button data-v="60">1 min</button><button data-v="120">2 min</button><button data-v="300">5 min</button><button data-v="600">10 min</button></div></div>
+        </div>
+        <div class="card">
+          <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>Alerty i powiadomienia</h4>
+          <div class="srow"><div class="lb"><b>Powiadomienia</b><span>Dymek w aplikacji i mignięcie ikoną na pasku zadań, gdy przekroczony zostanie próg</span></div><button class="tg" role="switch" data-pref="notify"></button></div>
+          <div class="srow"><div class="lb"><b>Dźwięk powiadomień</b><span>Krótki, cichy sygnał</span></div><button class="tg" role="switch" data-pref="sound"></button></div>
+          <div class="srow"><div class="lb"><b>Obciążenie procesora</b><span>Średnia z ostatnich 30 s</span></div><div class="rng"><input type="range" min="50" max="100" step="1" data-thr="thr_cpu" data-unit="%"><b class="num"></b></div></div>
+          <div class="srow"><div class="lb"><b>Zajętość pamięci RAM</b></div><div class="rng"><input type="range" min="50" max="99" step="1" data-thr="thr_ram" data-unit="%"><b class="num"></b></div></div>
+          <div class="srow"><div class="lb"><b>Temperatura karty graficznej</b></div><div class="rng"><input type="range" min="60" max="95" step="1" data-thr="thr_gtemp" data-unit=" °C"><b class="num"></b></div></div>
+          <div class="srow"><div class="lb"><b>Temperatura procesora</b><span>Wymaga czujników rozszerzonych</span></div><div class="rng"><input type="range" min="70" max="100" step="1" data-thr="thr_ctemp" data-unit=" °C"><b class="num"></b></div></div>
+          <div class="srow"><div class="lb"><b>Zajętość dysku</b></div><div class="rng"><input type="range" min="60" max="99" step="1" data-thr="thr_disk" data-unit="%"><b class="num"></b></div></div>
+        </div>
+        <div class="card">
+          <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/><path d="M9 12l2 2 4-4"/></svg>Czujniki rozszerzone</h4>
+          <div class="srow"><div class="lb"><b>Moduł pomiarowy</b><span>Mały proces w tle z uprawnieniami systemu (tylko odczyt czujników). Dzięki niemu FPS, temperatura procesora i pełny SMART działają zawsze, bez pytań UAC przy starcie.</span></div></div>
+          <div class="srow"><div class="lb"><b>Stan czujników</b><span id="hxNote">Sprawdzam…</span></div><button class="btn" id="bElev">Zainstaluj moduł</button></div>
+          <div class="hxs" id="hxList"></div>
+        </div>
+        <div class="card">
+          <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>Okno i uruchamianie</h4>
+          <div class="srow"><div class="lb"><b>Uruchamiaj razem z Windows</b><span id="autoNote">Aplikacja włączy się po zalogowaniu</span></div><button class="tg" role="switch" id="tgAuto"></button></div>
+        </div>
+        <div class="card">
+          <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><rect x="13" y="5" width="7" height="5" rx="1" fill="currentColor"/><path d="M8 21h8M12 17v4"/></svg>Nakładka na ekranie</h4>
+          <div class="srow"><div class="lb"><b>Pokaż nakładkę</b><span>Mały, półprzezroczysty panel z CPU, GPU, RAM i VRAM zawsze na wierzchu — także w grach w trybie okna bez ramek. Kliknięcia przechodzą przez nią. Skrót: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></span></div><button class="tg" role="switch" data-pref="overlay" id="tgOverlay"></button></div>
+          <div class="srow"><div class="lb"><b>Styl</b><span>Mały panel ze wskaźnikami albo cienki pasek</span></div><div class="seg" id="segStyle"><button data-v="panel">Panel</button><button data-v="bar">Pasek</button></div></div>
+          <div class="srow"><div class="lb"><b>Położenie</b><span>Róg ekranu głównego</span></div><div class="seg" id="segPos"><button data-v="tl">↖ Lewy górny</button><button data-v="tr">Prawy górny ↗</button><button data-v="bl">↙ Lewy dolny</button><button data-v="br">Prawy dolny ↘</button></div></div>
+          <div class="srow"><div class="lb"><b>Krycie</b><span>Jak bardzo nakładka zasłania obraz</span></div><div class="rng"><input type="range" min="30" max="100" step="5" data-thr="overlay_opacity" data-unit="%"><b class="num"></b></div></div>
+        </div>
+        <div class="card">
+          <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg>Działanie w tle</h4>
+          <div class="srow"><div class="lb"><b>Zamykanie chowa do zasobnika</b><span id="trayNote">Krzyżyk ukrywa okno — aplikacja dalej monitoruje komputer i wyśle powiadomienie Windows, gdy coś przekroczy próg. Pełne zamknięcie: menu ikony w zasobniku → Zakończ</span></div><button class="tg" role="switch" data-pref="close_to_tray"></button></div>
+          <div class="srow"><div class="lb"><b>Uruchamiaj w tle</b><span>Start bez okna, tylko z ikoną w zasobniku</span></div><button class="tg" role="switch" data-pref="start_hidden"></button></div>
+        </div>
+        <div class="card">
+          <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/></svg>Dane</h4>
+          <div class="srow"><div class="lb"><b>Raport o komputerze</b><span>Plik HTML: kondycja, zalecenia i parametry</span></div><button class="btn" data-act="report">Zapisz raport</button></div>
+          <div class="srow"><div class="lb"><b>Wyczyść historię</b><span>Resetuje wykresy i rekordy sesji (szczyty)</span></div><button class="btn danger" id="bClear">Wyczyść</button></div>
+          <div class="srow"><div class="lb"><b>Przywróć domyślne</b><span>Wszystkie ustawienia i ukryte zalecenia</span></div><button class="btn danger" id="bReset">Przywróć</button></div>
+        </div>
+        <div class="card">
+          <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Skróty klawiszowe</h4>
+          <div class="keys"><span><kbd>1</kbd>–<kbd>9</kbd></span><span>Przełączanie zakładek</span><span><kbd>Spacja</kbd></span><span>Wstrzymaj / wznów</span><span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>O</kbd></span><span>Nakładka na ekranie (działa w całym systemie)</span><span><kbd>Ctrl</kbd> + <kbd>F</kbd></span><span>Szukaj procesu</span></div>
+        </div>
+        <div class="card">
+          <h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Prywatność i bezpieczeństwo · <span id="verTxt" style="text-transform:none;letter-spacing:0;color:var(--dim);font-weight:500"></span></h4>
+          <div class="priv">
+            <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Wszystkie dane zostają na tym komputerze — aplikacja nie łączy się z internetem i nie otwiera portów.</div>
+            <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Tylko odczyt: aplikacja nie zamyka procesów, nie usuwa plików i nie zmienia ustawień systemu.</div>
+            <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Przyciski w zaleceniach otwierają wyłącznie wbudowane narzędzia Windows — decyzja zawsze należy do Ciebie.</div>
+            <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Nie wymaga uprawnień administratora.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+</div>
+
+<div class="modal" id="modal"><div class="mbox" id="mbox"></div></div>
+<div class="toasts" id="toasts"></div>
+<div class="tip" id="tip"></div>
+<div class="grip" id="grip"></div>
+
+<script>
+/* Tłumaczenia interfejsu. Kod aplikacji pisze po polsku, a ten moduł podmienia teksty na ekranie
+   (węzły tekstowe i atrybuty) na wybrany język. {0}, {1}… to zmienne części (liczby, nazwy). */
+(function () {
+'use strict';
+const LANGS = { pl: 'Polski', en: 'English', de: 'Deutsch', es: 'Español' };
+const LOCALES = { pl: 'pl-PL', en: 'en-GB', de: 'de-DE', es: 'es-ES' };
+// [polski, angielski, niemiecki, hiszpański]
+const ROWS = [
+['Monitor Systemu','System Monitor','Systemmonitor','Monitor del sistema'],
+['Uruchamianie…','Starting…','Wird gestartet…','Iniciando…'],
+['Przegląd','Overview','Übersicht','Resumen'],
+['Zalecenia','Recommendations','Empfehlungen','Recomendaciones'],
+['Podzespoły','Components','Komponenten','Componentes'],
+['Procesor','Processor','Prozessor','Procesador'],
+['Grafika','Graphics','Grafik','Gráficos'],
+['Pamięć','Memory','Speicher','Memoria'],
+['Sieć','Network','Netzwerk','Red'],
+['Dyski','Disks','Laufwerke','Discos'],
+['Procesy','Processes','Prozesse','Procesos'],
+['Ustawienia','Settings','Einstellungen','Ajustes'],
+['Czas pracy','Uptime','Laufzeit','Tiempo activo'],
+['Godzina','Time','Uhrzeit','Hora'],
+['Analiza…','Analysing…','Analyse…','Analizando…'],
+['Taktowanie','Clock speed','Taktfrequenz','Frecuencia'],
+['Maks. wątek','Busiest thread','Max. Thread','Hilo máx.'],
+['Karta graficzna','Graphics card','Grafikkarte','Tarjeta gráfica'],
+['Temperatura','Temperature','Temperatur','Temperatura'],
+['Moc','Power','Leistung','Potencia'],
+['Pamięć RAM','RAM','Arbeitsspeicher','Memoria RAM'],
+['Użyte','Used','Belegt','En uso'],
+['Dostępne','Available','Verfügbar','Disponible'],
+['Pamięć VRAM','VRAM','Grafikspeicher','Memoria VRAM'],
+['Wolne','Free','Frei','Libre'],
+['Obciążenie','Load','Auslastung','Carga'],
+['Najbardziej aktywne procesy','Most active processes','Aktivste Prozesse','Procesos más activos'],
+['Wszystkie →','All →','Alle →','Todos →'],
+['Analiza na żywo + przegląd systemu co 5 minut. Nic nie jest zmieniane bez Twojej decyzji.','Live analysis + a system check every 5 minutes. Nothing is changed without your decision.','Live-Analyse + Systemprüfung alle 5 Minuten. Ohne deine Entscheidung wird nichts geändert.','Análisis en directo + revisión del sistema cada 5 minutos. No se cambia nada sin tu decisión.'],
+['Analizuję komputer…','Analysing your computer…','Computer wird analysiert…','Analizando el equipo…'],
+['Sprawdzam obciążenie, pamięć, temperatury, miejsce na dysku i ustawienia systemu.','Checking load, memory, temperatures, disk space and system settings.','Prüfe Auslastung, Speicher, Temperaturen, Speicherplatz und Systemeinstellungen.','Comprobando carga, memoria, temperaturas, espacio en disco y ajustes del sistema.'],
+['Analizuj ponownie','Analyse again','Erneut analysieren','Analizar de nuevo'],
+['Zapisz raport','Save report','Bericht speichern','Guardar informe'],
+['Sprawdzone i w porządku','Checked and OK','Geprüft und in Ordnung','Revisado y correcto'],
+['Użycie i taktowanie','Usage and clock speed','Auslastung und Takt','Uso y frecuencia'],
+['Wątki logiczne','Logical threads','Logische Threads','Hilos lógicos'],
+['Mapa obciążenia','Load map','Auslastungskarte','Mapa de carga'],
+['Kontroler pamięci','Memory controller','Speichercontroller','Controlador de memoria'],
+['Sterownik','Driver','Treiber','Controlador'],
+['Wentylator','Fan','Lüfter','Ventilador'],
+['Maks. w sesji','Session max','Max. in Sitzung','Máx. de la sesión'],
+['Pobór mocy','Power draw','Leistungsaufnahme','Consumo'],
+['Limit','Limit','Limit','Límite'],
+['Łącznie','Total','Gesamt','Total'],
+['Obciążenie, temperatura, moc','Load, temperature, power','Auslastung, Temperatur, Leistung','Carga, temperatura, potencia'],
+['Zegary','Clocks','Takte','Relojes'],
+['Podział pamięci RAM','RAM breakdown','RAM-Aufteilung','Reparto de la RAM'],
+['W użyciu','In use','In Verwendung','En uso'],
+['Plik wymiany','Page file','Auslagerungsdatei','Archivo de paginación'],
+['Historia użycia','Usage history','Verlauf','Historial de uso'],
+['Najwięcej pamięci','Most memory','Meister Speicher','Más memoria'],
+['Ruch na aktywnych kartach sieciowych','Traffic on active network adapters','Datenverkehr der aktiven Netzwerkadapter','Tráfico en los adaptadores de red activos'],
+['Przepustowość','Throughput','Durchsatz','Rendimiento'],
+['Karty sieciowe','Network adapters','Netzwerkadapter','Adaptadores de red'],
+['Zajętość partycji i aktywność odczytu/zapisu','Partition usage and read/write activity','Partitionsbelegung und Lese-/Schreibaktivität','Ocupación de particiones y actividad de lectura/escritura'],
+['Stan zdrowia dysków','Disk health','Laufwerkszustand','Salud de los discos'],
+['sprawdzane co 5 min','checked every 5 min','alle 5 Min. geprüft','revisado cada 5 min'],
+['Sprawdzam…','Checking…','Prüfe…','Comprobando…'],
+['Aktywność','Activity','Aktivität','Actividad'],
+['Co zajmuje miejsce','What takes up space','Was Platz belegt','Qué ocupa espacio'],
+['Menedżer zadań','Task Manager','Task-Manager','Administrador de tareas'],
+['Nazwa','Name','Name','Nombre'],
+['Instancje','Instances','Instanzen','Instancias'],
+['Zmiany zapisują się automatycznie','Changes are saved automatically','Änderungen werden automatisch gespeichert','Los cambios se guardan automáticamente'],
+['Wygląd','Appearance','Darstellung','Apariencia'],
+['Motyw','Theme','Design','Tema'],
+['Systemowy podąża za trybem jasnym/ciemnym Windows','System follows the Windows light/dark mode','System folgt dem hellen/dunklen Modus von Windows','Sistema sigue el modo claro/oscuro de Windows'],
+['Ciemny','Dark','Dunkel','Oscuro'],
+['Jasny','Light','Hell','Claro'],
+['Systemowy','System','System','Sistema'],
+['Język','Language','Sprache','Idioma'],
+['Język interfejsu, zasobnika i powiadomień','Language of the interface, tray and notifications','Sprache der Oberfläche, des Infobereichs und der Benachrichtigungen','Idioma de la interfaz, la bandeja y las notificaciones'],
+['Kolor akcentu','Accent colour','Akzentfarbe','Color de acento'],
+['Podświetlenia, przyciski i przełączniki','Highlights, buttons and switches','Hervorhebungen, Schaltflächen und Schalter','Resaltados, botones e interruptores'],
+['Animowane tło','Animated background','Animierter Hintergrund','Fondo animado'],
+['Delikatna, ruchoma poświata za interfejsem','A soft, moving glow behind the interface','Ein sanftes, bewegtes Leuchten hinter der Oberfläche','Un brillo suave y en movimiento detrás de la interfaz'],
+['Odświeżanie i wykresy','Refresh and charts','Aktualisierung und Diagramme','Actualización y gráficos'],
+['Częstotliwość odświeżania','Refresh rate','Aktualisierungsrate','Frecuencia de actualización'],
+['Częściej = płynniej, rzadziej = mniejsze obciążenie','More often = smoother, less often = lower load','Öfter = flüssiger, seltener = weniger Last','Más a menudo = más fluido, menos = menos carga'],
+['Zakres wykresów','Chart range','Diagrammzeitraum','Rango de los gráficos'],
+['Ile historii pokazują wykresy','How much history the charts show','Wie viel Verlauf die Diagramme zeigen','Cuánto historial muestran los gráficos'],
+['Alerty i powiadomienia','Alerts and notifications','Warnungen und Benachrichtigungen','Alertas y notificaciones'],
+['Powiadomienia','Notifications','Benachrichtigungen','Notificaciones'],
+['Dymek w aplikacji i mignięcie ikoną na pasku zadań, gdy przekroczony zostanie próg','In-app bubble and a taskbar flash when a threshold is exceeded','Hinweis in der App und Blinken in der Taskleiste, wenn ein Grenzwert überschritten wird','Aviso en la aplicación y parpadeo en la barra de tareas cuando se supera un umbral'],
+['Dźwięk powiadomień','Notification sound','Benachrichtigungston','Sonido de notificación'],
+['Krótki, cichy sygnał','A short, quiet beep','Ein kurzer, leiser Ton','Un pitido corto y suave'],
+['Obciążenie procesora','CPU load','CPU-Auslastung','Carga del procesador'],
+['Średnia z ostatnich 30 s','Average over the last 30 s','Durchschnitt der letzten 30 s','Media de los últimos 30 s'],
+['Zajętość pamięci RAM','RAM usage','RAM-Belegung','Uso de RAM'],
+['Temperatura karty graficznej','Graphics card temperature','Grafikkartentemperatur','Temperatura de la tarjeta gráfica'],
+['Temperatura procesora','CPU temperature','CPU-Temperatur','Temperatura del procesador'],
+['Wymaga czujników rozszerzonych','Requires extended sensors','Erfordert erweiterte Sensoren','Requiere sensores avanzados'],
+['Zajętość dysku','Disk usage','Laufwerksbelegung','Ocupación del disco'],
+['Czujniki rozszerzone','Extended sensors','Erweiterte Sensoren','Sensores avanzados'],
+['Moduł pomiarowy','Sensor service','Messmodul','Módulo de medición'],
+['Mały proces w tle z uprawnieniami systemu (tylko odczyt czujników). Dzięki niemu FPS, temperatura procesora i pełny SMART działają zawsze, bez pytań UAC przy starcie.','A small background process with system rights (it only reads sensors). It keeps FPS, CPU temperature and full SMART data working, with no UAC prompts at startup.','Ein kleiner Hintergrundprozess mit Systemrechten (liest nur Sensoren). Damit funktionieren FPS, CPU-Temperatur und vollständige SMART-Daten immer – ohne UAC-Abfrage beim Start.','Un pequeño proceso en segundo plano con permisos del sistema (solo lee sensores). Gracias a él, los FPS, la temperatura del procesador y el SMART completo funcionan siempre, sin avisos de UAC al iniciar.'],
+['Stan czujników','Sensor status','Sensorstatus','Estado de los sensores'],
+['Zainstaluj moduł','Install service','Modul installieren','Instalar módulo'],
+['Okno i uruchamianie','Window and startup','Fenster und Start','Ventana e inicio'],
+['Uruchamiaj razem z Windows','Start with Windows','Mit Windows starten','Iniciar con Windows'],
+['Aplikacja włączy się po zalogowaniu','The app starts after you sign in','Die App startet nach der Anmeldung','La aplicación se abrirá al iniciar sesión'],
+['Nakładka na ekranie','On-screen overlay','Bildschirm-Overlay','Superposición en pantalla'],
+['Pokaż nakładkę','Show overlay','Overlay anzeigen','Mostrar superposición'],
+['Mały, półprzezroczysty panel z CPU, GPU, RAM i VRAM zawsze na wierzchu — także w grach w trybie okna bez ramek. Kliknięcia przechodzą przez nią. Skrót:','A small, translucent panel with CPU, GPU, RAM and VRAM that stays on top — also in borderless-window games. Clicks pass through it. Shortcut:','Ein kleines, halbtransparentes Feld mit CPU, GPU, RAM und VRAM, immer im Vordergrund – auch in Spielen im randlosen Fenstermodus. Klicks gehen hindurch. Tastenkürzel:','Un panel pequeño y semitransparente con CPU, GPU, RAM y VRAM siempre visible, también en juegos en ventana sin bordes. Los clics lo atraviesan. Atajo:'],
+['Spacja','Space','Leertaste','Espacio'],
+['Styl','Style','Stil','Estilo'],
+['Mały panel ze wskaźnikami albo cienki pasek','A small panel with gauges or a thin bar','Kleines Feld mit Anzeigen oder schmale Leiste','Un panel pequeño con indicadores o una barra fina'],
+['Panel','Panel','Feld','Panel'],
+['Pasek','Bar','Leiste','Barra'],
+['Położenie','Position','Position','Posición'],
+['Róg ekranu głównego','Corner of the main screen','Ecke des Hauptbildschirms','Esquina de la pantalla principal'],
+['↖ Lewy górny','↖ Top left','↖ Oben links','↖ Arriba izquierda'],
+['Prawy górny ↗','Top right ↗','Oben rechts ↗','Arriba derecha ↗'],
+['↙ Lewy dolny','↙ Bottom left','↙ Unten links','↙ Abajo izquierda'],
+['Prawy dolny ↘','Bottom right ↘','Unten rechts ↘','Abajo derecha ↘'],
+['Krycie','Opacity','Deckkraft','Opacidad'],
+['Jak bardzo nakładka zasłania obraz','How much the overlay covers the picture','Wie stark das Overlay das Bild verdeckt','Cuánto tapa la superposición la imagen'],
+['Działanie w tle','Running in the background','Betrieb im Hintergrund','Funcionamiento en segundo plano'],
+['Zamykanie chowa do zasobnika','Closing hides to the tray','Schließen minimiert in den Infobereich','Cerrar oculta en la bandeja'],
+['Krzyżyk ukrywa okno — aplikacja dalej monitoruje komputer i wyśle powiadomienie Windows, gdy coś przekroczy próg. Pełne zamknięcie: menu ikony w zasobniku → Zakończ','The close button hides the window — the app keeps monitoring and sends a Windows notification when something exceeds a threshold. To quit fully: tray icon menu → Quit','Das X blendet das Fenster aus – die App überwacht weiter und sendet eine Windows-Benachrichtigung, wenn ein Grenzwert überschritten wird. Vollständig beenden: Menü des Infobereichs-Symbols → Beenden','La X oculta la ventana: la aplicación sigue vigilando el equipo y enviará una notificación de Windows si algo supera un umbral. Para cerrarla del todo: menú del icono de la bandeja → Salir'],
+['Uruchamiaj w tle','Start in the background','Im Hintergrund starten','Iniciar en segundo plano'],
+['Start bez okna, tylko z ikoną w zasobniku','Start without a window, only with a tray icon','Start ohne Fenster, nur mit Symbol im Infobereich','Iniciar sin ventana, solo con el icono en la bandeja'],
+['Dane','Data','Daten','Datos'],
+['Raport o komputerze','Computer report','Computerbericht','Informe del equipo'],
+['Wyczyść historię','Clear history','Verlauf löschen','Borrar historial'],
+['Resetuje wykresy i rekordy sesji (szczyty)','Resets charts and session records (peaks)','Setzt Diagramme und Sitzungsrekorde (Spitzen) zurück','Reinicia los gráficos y los récords de la sesión (picos)'],
+['Wyczyść','Clear','Löschen','Borrar'],
+['Przywróć domyślne','Restore defaults','Standard wiederherstellen','Restaurar valores'],
+['Wszystkie ustawienia i ukryte zalecenia','All settings and hidden recommendations','Alle Einstellungen und ausgeblendeten Empfehlungen','Todos los ajustes y las recomendaciones ocultas'],
+['Przywróć','Restore','Wiederherstellen','Restaurar'],
+['Skróty klawiszowe','Keyboard shortcuts','Tastenkürzel','Atajos de teclado'],
+['Przełączanie zakładek','Switch tabs','Tabs wechseln','Cambiar de pestaña'],
+['Wstrzymaj / wznów','Pause / resume','Pausieren / fortsetzen','Pausar / reanudar'],
+['Nakładka na ekranie (działa w całym systemie)','On-screen overlay (works system-wide)','Bildschirm-Overlay (systemweit)','Superposición en pantalla (funciona en todo el sistema)'],
+['Szukaj procesu','Find a process','Prozess suchen','Buscar proceso'],
+['Prywatność i bezpieczeństwo ·','Privacy and security ·','Datenschutz und Sicherheit ·','Privacidad y seguridad ·'],
+['Wszystkie dane zostają na tym komputerze — aplikacja nie łączy się z internetem i nie otwiera portów.','All data stays on this computer — the app does not connect to the internet or open any ports.','Alle Daten bleiben auf diesem Computer – die App verbindet sich nicht mit dem Internet und öffnet keine Ports.','Todos los datos se quedan en este equipo: la aplicación no se conecta a internet ni abre puertos.'],
+['Tylko odczyt: aplikacja nie zamyka procesów, nie usuwa plików i nie zmienia ustawień systemu.','Read-only: the app does not end processes, delete files or change system settings.','Nur Lesen: Die App beendet keine Prozesse, löscht keine Dateien und ändert keine Systemeinstellungen.','Solo lectura: la aplicación no cierra procesos, no borra archivos ni cambia ajustes del sistema.'],
+['Przyciski w zaleceniach otwierają wyłącznie wbudowane narzędzia Windows — decyzja zawsze należy do Ciebie.','Buttons in recommendations only open built-in Windows tools — the decision is always yours.','Die Schaltflächen in den Empfehlungen öffnen nur integrierte Windows-Tools – die Entscheidung liegt immer bei dir.','Los botones de las recomendaciones solo abren herramientas integradas de Windows: la decisión siempre es tuya.'],
+['Okno aplikacji działa bez uprawnień administratora.','The app window runs without administrator rights.','Das App-Fenster läuft ohne Administratorrechte.','La ventana de la aplicación funciona sin permisos de administrador.'],
+['Nie wymaga uprawnień administratora.','Does not require administrator rights.','Erfordert keine Administratorrechte.','No requiere permisos de administrador.'],
+['Pokaż zalecenia','Show recommendations','Empfehlungen anzeigen','Ver recomendaciones'],
+['Wstrzymaj (Spacja)','Pause (Space)','Pausieren (Leertaste)','Pausar (Espacio)'],
+['Wznów (Spacja)','Resume (Space)','Fortsetzen (Leertaste)','Reanudar (Espacio)'],
+['Szukaj procesu…','Find a process…','Prozess suchen…','Buscar proceso…'],
+['próg','limit','Grenze','umbral'],
+['teraz','now','jetzt','ahora'],
+['użycie','usage','Auslastung','uso'],
+['zajęte','used','belegt','ocupado'],
+['Pobieranie','Download','Download','Descarga'],
+['Wysyłanie','Upload','Upload','Subida'],
+['Użycie','Usage','Auslastung','Uso'],
+['Moc (% limitu)','Power (% of limit)','Leistung (% des Limits)','Potencia (% del límite)'],
+['Rdzeń','Core','Kern','Núcleo'],
+['Zajęte','Used','Belegt','Ocupado'],
+['Odczyt','Read','Lesen','Lectura'],
+['Zapis','Write','Schreiben','Escritura'],
+['Wątek {0}','Thread {0}','Thread {0}','Hilo {0}'],
+['Bezpieczeństwo','Security','Sicherheit','Seguridad'],
+['Wydajność','Performance','Leistung','Rendimiento'],
+['Miejsce na dysku','Disk space','Speicherplatz','Espacio en disco'],
+['Temperatury','Temperatures','Temperaturen','Temperaturas'],
+['System','System','System','Sistema'],
+['Pilne','Urgent','Dringend','Urgente'],
+['Zalecane','Recommended','Empfohlen','Recomendado'],
+['Wskazówka','Tip','Tipp','Consejo'],
+['Kończy się pamięć RAM','Running out of RAM','Arbeitsspeicher wird knapp','Se agota la RAM'],
+['Zostało tylko {0} wolnej pamięci. Windows zaczyna przenosić dane na dysk, co mocno spowalnia komputer. Zamknij programy, których nie używasz — najwięcej zajmują:','Only {0} of memory is left. Windows starts moving data to the disk, which slows the computer down a lot. Close programs you are not using — these use the most:','Nur noch {0} Speicher frei. Windows lagert Daten auf das Laufwerk aus, was den Computer stark verlangsamt. Schließe Programme, die du nicht nutzt – am meisten belegen:','Solo quedan {0} de memoria libre. Windows empieza a mover datos al disco, lo que ralentiza mucho el equipo. Cierra los programas que no uses; los que más ocupan:'],
+['Wysokie zużycie pamięci RAM','High RAM usage','Hohe RAM-Auslastung','Uso elevado de RAM'],
+['W użyciu jest {0} z {1}. Przy dalszym wzroście komputer może zwolnić. Najwięcej pamięci zajmują:','{0} of {1} is in use. If it keeps growing, the computer may slow down. Using the most memory:','{0} von {1} belegt. Steigt das weiter, kann der Computer langsamer werden. Am meisten Speicher belegen:','Hay {0} de {1} en uso. Si sigue creciendo, el equipo puede ralentizarse. Los que más memoria usan:'],
+['{0} zajęte, {1} wolne','{0} used, {1} free','{0} belegt, {1} frei','{0} en uso, {1} libres'],
+['Przeglądarka zajmuje {0}','The browser is using {0}','Der Browser belegt {0}','El navegador ocupa {0}'],
+['procesów','processes','Prozesse','procesos'],
+['{0} działa w {1} procesach. Każda karta i rozszerzenie to osobny proces — zamknięcie nieużywanych kart lub włączenie usypiania kart szybko zwolni pamięć.','{0} is running in {1} processes. Every tab and extension is a separate process — closing unused tabs or enabling tab sleeping frees memory quickly.','{0} läuft in {1} Prozessen. Jeder Tab und jede Erweiterung ist ein eigener Prozess – ungenutzte Tabs schließen oder Tab-Ruhezustand aktivieren gibt schnell Speicher frei.','{0} se ejecuta en {1} procesos. Cada pestaña y extensión es un proceso aparte: cerrar pestañas sin usar o activar la suspensión de pestañas libera memoria rápidamente.'],
+['Intensywnie używany plik wymiany','Heavy page file use','Starke Nutzung der Auslagerungsdatei','Uso intensivo del archivo de paginación'],
+['pliku wymiany','of page file','der Auslagerungsdatei','del archivo de paginación'],
+['Część pamięci trafia na dysk. Jeśli to się powtarza, rozważ zamknięcie ciężkich aplikacji w tle lub rozbudowę RAM.','Part of the memory is moved to the disk. If this keeps happening, close heavy background apps or consider adding RAM.','Ein Teil des Speichers wird ausgelagert. Wenn das öfter passiert, schließe schwere Hintergrund-Apps oder rüste RAM auf.','Parte de la memoria pasa al disco. Si se repite, cierra aplicaciones pesadas en segundo plano o amplía la RAM.'],
+['Pamięć wirtualna','Virtual memory','Virtueller Speicher','Memoria virtual'],
+['Procesor jest stale obciążony','The CPU is constantly busy','Der Prozessor ist dauerhaft ausgelastet','El procesador está siempre ocupado'],
+['średnio 30 s','30 s average','Ø 30 s','media de 30 s'],
+['Wysokie obciążenie od dłuższego czasu powoduje spadki płynności. Sprawdź, co pracuje w tle — najbardziej obciążają:','High load for a long time causes stuttering. Check what is running in the background — the heaviest are:','Lange hohe Auslastung führt zu Rucklern. Prüfe, was im Hintergrund läuft – am stärksten belasten:','Una carga alta durante mucho tiempo causa tirones. Revisa qué se ejecuta en segundo plano; los que más cargan:'],
+['Monitor zasobów','Resource Monitor','Ressourcenmonitor','Monitor de recursos'],
+['średnio {0} przez ostatnie 30 s','{0} average over the last 30 s','Ø {0} in den letzten 30 s','media de {0} en los últimos 30 s'],
+['Średnio {0} przez ostatnie 30 s','{0} average over the last 30 s','Ø {0} in den letzten 30 s','Media de {0} en los últimos 30 s'],
+['Karta graficzna jest bardzo gorąca','The graphics card is very hot','Die Grafikkarte ist sehr heiß','La tarjeta gráfica está muy caliente'],
+['Przy takiej temperaturze karta obniża taktowanie (throttling), a podzespoły szybciej się zużywają. Sprawdź przepływ powietrza w obudowie, wyczyść kurz z wentylatorów i rozważ łagodniejszą krzywą w MSI Afterburner.','At this temperature the card lowers its clocks (throttling) and components wear faster. Check the airflow in the case, clean dust from the fans and consider a gentler curve in MSI Afterburner.','Bei dieser Temperatur senkt die Karte den Takt (Throttling) und Bauteile verschleißen schneller. Prüfe den Luftstrom im Gehäuse, entferne Staub von den Lüftern und erwäge eine sanftere Kurve in MSI Afterburner.','A esta temperatura la tarjeta baja la frecuencia (throttling) y los componentes se desgastan antes. Revisa el flujo de aire de la caja, limpia el polvo de los ventiladores y plantéate una curva más suave en MSI Afterburner.'],
+['Wysoka temperatura karty graficznej','High graphics card temperature','Hohe Grafikkartentemperatur','Temperatura alta de la tarjeta gráfica'],
+['Karta przekroczyła Twój próg {0} °C. Pod obciążeniem w grach to bywa normalne, ale warto zadbać o chłodzenie i czystość obudowy.','The card exceeded your {0} °C limit. Under gaming load this can be normal, but keep the cooling and the case clean.','Die Karte hat deine Grenze von {0} °C überschritten. Unter Spielelast kann das normal sein, aber achte auf Kühlung und ein sauberes Gehäuse.','La tarjeta superó tu umbral de {0} °C. Con carga de juegos puede ser normal, pero conviene cuidar la refrigeración y la limpieza de la caja.'],
+['{0} °C (próg {1} °C)','{0} °C (limit {1} °C)','{0} °C (Grenze {1} °C)','{0} °C (umbral {1} °C)'],
+['Wentylatory karty stoją przy wyższej temperaturze','The card fans are stopped at a higher temperature','Die Kartenlüfter stehen trotz höherer Temperatur','Los ventiladores de la tarjeta están parados con temperatura alta'],
+['Wiele kart wyłącza wentylatory poniżej pewnej temperatury (tryb pasywny). Jeśli temperatura dalej rośnie, a wentylatory się nie kręcą — sprawdź krzywą wentylatorów.','Many cards turn their fans off below a certain temperature (passive mode). If the temperature keeps rising and the fans do not spin, check the fan curve.','Viele Karten schalten die Lüfter unter einer bestimmten Temperatur ab (Passivmodus). Steigt die Temperatur weiter und die Lüfter drehen nicht, prüfe die Lüfterkurve.','Muchas tarjetas apagan los ventiladores por debajo de cierta temperatura (modo pasivo). Si la temperatura sigue subiendo y no giran, revisa la curva de ventiladores.'],
+['Prawie pełna pamięć karty graficznej','Graphics memory almost full','Grafikspeicher fast voll','Memoria de la tarjeta gráfica casi llena'],
+['Zajęte {0} z {1}. W grach może to powodować przycięcia — obniż jakość tekstur albo zamknij inne programy korzystające z GPU (przeglądarka, nagrywanie).','{0} of {1} used. In games this can cause stutter — lower the texture quality or close other programs using the GPU (browser, recording).','{0} von {1} belegt. In Spielen kann das Ruckler verursachen – senke die Texturqualität oder schließe andere Programme, die die GPU nutzen (Browser, Aufnahme).','{0} de {1} ocupados. En juegos puede causar tirones: baja la calidad de texturas o cierra otros programas que usen la GPU (navegador, grabación).'],
+['Ustawienia grafiki','Graphics settings','Grafikeinstellungen','Configuración de gráficos'],
+['{0} zajęte','{0} used','{0} belegt','{0} en uso'],
+['Dysk {0} jest prawie pełny','Drive {0} is almost full','Laufwerk {0} ist fast voll','El disco {0} está casi lleno'],
+['Zostało tylko {0}. Brak miejsca spowalnia system i może blokować aktualizacje. Zacznij od Oczyszczania dysku i funkcji Czujnik pamięci.','Only {0} is left. Lack of space slows the system and can block updates. Start with Disk Cleanup and Storage Sense.','Nur noch {0} frei. Platzmangel verlangsamt das System und kann Updates blockieren. Beginne mit der Datenträgerbereinigung und der Speicheroptimierung.','Solo quedan {0}. La falta de espacio ralentiza el sistema y puede bloquear actualizaciones. Empieza por el Liberador de espacio y el Sensor de almacenamiento.'],
+['Oczyszczanie dysku','Disk Cleanup','Datenträgerbereinigung','Liberador de espacio'],
+['Ustawienia magazynu','Storage settings','Speichereinstellungen','Configuración de almacenamiento'],
+['Mało miejsca na dysku {0}','Low space on drive {0}','Wenig Platz auf Laufwerk {0}','Poco espacio en el disco {0}'],
+['Wolne {0} z {1}. Windows najlepiej działa, gdy ma co najmniej 10–15% wolnego miejsca.','{0} free of {1}. Windows works best with at least 10–15% free space.','{0} von {1} frei. Windows läuft am besten mit mindestens 10–15 % freiem Platz.','{0} libres de {1}. Windows funciona mejor con al menos un 10–15 % de espacio libre.'],
+['Miejsce na dyskach','Disk space','Speicherplatz','Espacio en los discos'],
+['Dużo plików tymczasowych','Lots of temporary files','Viele temporäre Dateien','Muchos archivos temporales'],
+['plików','files','Dateien','archivos'],
+['Folder TEMP to pozostałości po instalatorach i programach. Bezpiecznie wyczyścisz go Oczyszczaniem dysku lub funkcją Czujnik pamięci.','The TEMP folder holds leftovers from installers and programs. You can safely clean it with Disk Cleanup or Storage Sense.','Der TEMP-Ordner enthält Reste von Installern und Programmen. Du kannst ihn gefahrlos mit der Datenträgerbereinigung oder der Speicheroptimierung leeren.','La carpeta TEMP guarda restos de instaladores y programas. Puedes limpiarla con seguridad con el Liberador de espacio o el Sensor de almacenamiento.'],
+['Czujnik pamięci','Storage Sense','Speicheroptimierung','Sensor de almacenamiento'],
+['Otwórz folder','Open folder','Ordner öffnen','Abrir carpeta'],
+['Pliki tymczasowe do usunięcia','Temporary files to remove','Temporäre Dateien zum Löschen','Archivos temporales que eliminar'],
+['Możesz odzyskać trochę miejsca, czyszcząc pliki tymczasowe.','You can recover some space by cleaning temporary files.','Durch das Löschen temporärer Dateien gewinnst du etwas Platz.','Puedes recuperar algo de espacio limpiando los archivos temporales.'],
+['Pliki tymczasowe','Temporary files','Temporäre Dateien','Archivos temporales'],
+['Kosz zajmuje sporo miejsca','The Recycle Bin takes up a lot of space','Der Papierkorb belegt viel Platz','La papelera ocupa bastante espacio'],
+['elementów','items','Elemente','elementos'],
+['Pliki w koszu nadal zajmują miejsce na dysku. Przejrzyj je i opróżnij kosz, jeśli nie są potrzebne.','Files in the Recycle Bin still take up disk space. Review them and empty the bin if you do not need them.','Dateien im Papierkorb belegen weiterhin Platz. Prüfe sie und leere den Papierkorb, wenn du sie nicht brauchst.','Los archivos de la papelera siguen ocupando espacio. Revísalos y vacía la papelera si no los necesitas.'],
+['Otwórz kosz','Open Recycle Bin','Papierkorb öffnen','Abrir papelera'],
+['Kosz','Recycle Bin','Papierkorb','Papelera'],
+['Folder Pobrane jest duży','The Downloads folder is large','Der Downloads-Ordner ist groß','La carpeta Descargas es grande'],
+['Instalatory i stare archiwa często zostają w Pobranych na zawsze. Posortuj folder po rozmiarze i usuń to, czego już nie potrzebujesz.','Installers and old archives often stay in Downloads forever. Sort the folder by size and delete what you no longer need.','Installer und alte Archive bleiben oft für immer in Downloads. Sortiere den Ordner nach Größe und lösche, was du nicht mehr brauchst.','Los instaladores y archivos antiguos suelen quedarse para siempre en Descargas. Ordena la carpeta por tamaño y borra lo que ya no necesites.'],
+['Otwórz Pobrane','Open Downloads','Downloads öffnen','Abrir Descargas'],
+['Folder Pobrane','Downloads folder','Downloads-Ordner','Carpeta Descargas'],
+['Pobrane','Downloads','Downloads','Descargas'],
+['Dużo programów uruchamia się z Windows','Many programs start with Windows','Viele Programme starten mit Windows','Muchos programas se inician con Windows'],
+['w autostarcie','at startup','im Autostart','al inicio'],
+['Każdy z nich wydłuża start komputera i zajmuje pamięć w tle. Wyłącz te, których nie potrzebujesz od razu po zalogowaniu:','Each one makes startup longer and uses memory in the background. Disable the ones you do not need right after signing in:','Jedes verlängert den Start und belegt im Hintergrund Speicher. Deaktiviere die, die du nicht direkt nach der Anmeldung brauchst:','Cada uno alarga el arranque y ocupa memoria en segundo plano. Desactiva los que no necesites nada más iniciar sesión:'],
+['Aplikacje autostartu','Startup apps','Autostart-Apps','Aplicaciones de inicio'],
+['Sprawdź programy w autostarcie','Review startup programs','Autostart-Programme prüfen','Revisa los programas de inicio'],
+['Kilka programów startuje razem z Windows. Jeśli któregoś nie używasz od razu po włączeniu komputera, wyłącz go w autostarcie:','Several programs start with Windows. If you do not use one right after turning on the computer, disable it at startup:','Einige Programme starten mit Windows. Wenn du eines nicht direkt nach dem Einschalten nutzt, deaktiviere es im Autostart:','Varios programas se inician con Windows. Si no usas alguno nada más encender el equipo, desactívalo del inicio:'],
+['Autostart','Startup','Autostart','Inicio automático'],
+['{0} program','{0} program','{0} Programm','{0} programa'],
+['{0} programy','{0} programs','{0} Programme','{0} programas'],
+['{0} programów','{0} programs','{0} Programme','{0} programas'],
+['Włączony plan oszczędzania energii','Power saver plan is on','Energiesparplan ist aktiv','El plan de ahorro de energía está activo'],
+['Aktywny plan „{0}” ogranicza wydajność procesora. Na komputerze stacjonarnym lepiej wybrać plan Zrównoważony lub Wysoka wydajność.','The active plan “{0}” limits CPU performance. On a desktop PC, Balanced or High performance is a better choice.','Der aktive Plan „{0}“ begrenzt die CPU-Leistung. Auf einem Desktop-PC ist „Ausbalanciert“ oder „Höchstleistung“ besser.','El plan activo «{0}» limita el rendimiento del procesador. En un PC de sobremesa es mejor Equilibrado o Alto rendimiento.'],
+['Opcje zasilania','Power options','Energieoptionen','Opciones de energía'],
+['Plan zasilania','Power plan','Energiesparplan','Plan de energía'],
+['Sterownik NVIDIA','NVIDIA driver','NVIDIA-Treiber','Controlador NVIDIA'],
+['Brak aktywnej ochrony antywirusowej','No active antivirus protection','Kein aktiver Virenschutz','No hay protección antivirus activa'],
+['Żaden program antywirusowy nie jest włączony. Komputer jest narażony na złośliwe oprogramowanie — włącz ochronę w Zabezpieczeniach Windows.','No antivirus is turned on. The computer is exposed to malware — turn on protection in Windows Security.','Kein Virenschutz ist aktiv. Der Computer ist Schadsoftware ausgesetzt – aktiviere den Schutz in der Windows-Sicherheit.','No hay ningún antivirus activado. El equipo está expuesto a malware: activa la protección en Seguridad de Windows.'],
+['Zabezpieczenia Windows','Windows Security','Windows-Sicherheit','Seguridad de Windows'],
+['Antywirus ma nieaktualne definicje','Antivirus definitions are out of date','Virendefinitionen sind veraltet','El antivirus tiene definiciones obsoletas'],
+['{0} zgłasza przestarzałe bazy wirusów. Uruchom aktualizację, aby rozpoznawał najnowsze zagrożenia.','{0} reports outdated virus databases. Run an update so it recognises the latest threats.','{0} meldet veraltete Virendatenbanken. Starte ein Update, damit neue Bedrohungen erkannt werden.','{0} indica bases de virus obsoletas. Actualízalo para que reconozca las amenazas más recientes.'],
+['Windows Update','Windows Update','Windows Update','Windows Update'],
+['Ochrona antywirusowa','Antivirus protection','Virenschutz','Protección antivirus'],
+['{0} — aktywna','{0} — active','{0} – aktiv','{0}: activa'],
+['Ochrona w czasie rzeczywistym jest wyłączona','Real-time protection is off','Echtzeitschutz ist deaktiviert','La protección en tiempo real está desactivada'],
+['Microsoft Defender nie skanuje plików na bieżąco. Włącz ochronę w czasie rzeczywistym.','Microsoft Defender is not scanning files as they are used. Turn on real-time protection.','Microsoft Defender prüft Dateien nicht laufend. Aktiviere den Echtzeitschutz.','Microsoft Defender no analiza los archivos en el momento. Activa la protección en tiempo real.'],
+['Ochrona w czasie rzeczywistym','Real-time protection','Echtzeitschutz','Protección en tiempo real'],
+['włączona','on','aktiv','activada'],
+['włączony','on','aktiv','activado'],
+['wyłączony','off','aus','desactivado'],
+['Definicje wirusów mają {0} dni','Virus definitions are {0} days old','Virendefinitionen sind {0} Tage alt','Las definiciones de virus tienen {0} días'],
+['wiek definicji','definition age','Alter der Definitionen','antigüedad'],
+['Microsoft Defender dawno nie pobierał nowych definicji. Sprawdź Windows Update.','Microsoft Defender has not downloaded new definitions for a long time. Check Windows Update.','Microsoft Defender hat lange keine neuen Definitionen geladen. Prüfe Windows Update.','Microsoft Defender lleva tiempo sin descargar definiciones nuevas. Revisa Windows Update.'],
+['Definicje wirusów','Virus definitions','Virendefinitionen','Definiciones de virus'],
+['zaktualizowane dziś','updated today','heute aktualisiert','actualizadas hoy'],
+['{0} dzień temu','{0} day ago','vor {0} Tag','hace {0} día'],
+['{0} dni temu','{0} days ago','vor {0} Tagen','hace {0} días'],
+['dziś','today','heute','hoy'],
+['Dawno nie było skanowania','No scan for a long time','Lange kein Scan','Hace mucho que no se analiza'],
+['od szybkiego skanu','since quick scan','seit Schnellscan','desde el análisis rápido'],
+['Szybkie skanowanie trwa kilka minut i może wykryć zagrożenia, które ominęły ochronę na bieżąco.','A quick scan takes a few minutes and can find threats that slipped past real-time protection.','Ein Schnellscan dauert wenige Minuten und kann Bedrohungen finden, die dem Echtzeitschutz entgangen sind.','Un análisis rápido tarda unos minutos y puede detectar amenazas que esquivaron la protección en tiempo real.'],
+['Ochrona przed naruszeniami jest wyłączona','Tamper protection is off','Manipulationsschutz ist deaktiviert','La protección contra alteraciones está desactivada'],
+['Ta funkcja nie pozwala złośliwym programom wyłączyć antywirusa. Zalecamy ją włączyć (Ochrona przed wirusami i zagrożeniami → Zarządzaj ustawieniami).','This feature stops malware from turning off the antivirus. We recommend turning it on (Virus & threat protection → Manage settings).','Diese Funktion verhindert, dass Schadsoftware den Virenschutz abschaltet. Wir empfehlen, sie zu aktivieren (Viren- & Bedrohungsschutz → Einstellungen verwalten).','Esta función impide que el malware desactive el antivirus. Te recomendamos activarla (Protección antivirus y contra amenazas → Administrar la configuración).'],
+['Ochrona przed naruszeniami','Tamper protection','Manipulationsschutz','Protección contra alteraciones'],
+['Publiczny','Public','Öffentlich','Público'],
+['Zapora sieciowa jest wyłączona','The firewall is off','Die Firewall ist deaktiviert','El firewall está desactivado'],
+['Wyłączone profile: {0}. Bez zapory programy z sieci mogą łączyć się z Twoim komputerem. (Jeśli używasz innej zapory, możesz to zignorować).','Disabled profiles: {0}. Without a firewall, programs on the network can connect to your computer. (If you use another firewall, you can ignore this.)','Deaktivierte Profile: {0}. Ohne Firewall können sich Programme aus dem Netzwerk mit deinem Computer verbinden. (Wenn du eine andere Firewall nutzt, kannst du das ignorieren.)','Perfiles desactivados: {0}. Sin firewall, los programas de la red pueden conectarse a tu equipo. (Si usas otro firewall, puedes ignorarlo).'],
+['Zapora i sieć','Firewall & network','Firewall & Netzwerk','Firewall y red'],
+['Zapora sieciowa','Firewall','Firewall','Firewall'],
+['włączona we wszystkich profilach','on in all profiles','in allen Profilen aktiv','activado en todos los perfiles'],
+['Kontrola konta użytkownika (UAC) jest wyłączona','User Account Control (UAC) is off','Benutzerkontensteuerung (UAC) ist deaktiviert','El Control de cuentas de usuario (UAC) está desactivado'],
+['Programy mogą wprowadzać zmiany w systemie bez Twojej zgody. Przywróć domyślny poziom UAC.','Programs can change the system without your consent. Restore the default UAC level.','Programme können das System ohne deine Zustimmung ändern. Stelle die Standardstufe der UAC wieder her.','Los programas pueden cambiar el sistema sin tu permiso. Restablece el nivel predeterminado de UAC.'],
+['Ustawienia UAC','UAC settings','UAC-Einstellungen','Configuración de UAC'],
+['Kontrola konta użytkownika','User Account Control','Benutzerkontensteuerung','Control de cuentas de usuario'],
+['Secure Boot jest wyłączony','Secure Boot is off','Secure Boot ist deaktiviert','Secure Boot está desactivado'],
+['Bezpieczny rozruch chroni przed złośliwym oprogramowaniem ładowanym przed Windows. Można go włączyć w ustawieniach BIOS/UEFI płyty głównej.','Secure Boot protects against malware that loads before Windows. You can turn it on in the motherboard BIOS/UEFI settings.','Secure Boot schützt vor Schadsoftware, die vor Windows geladen wird. Du kannst es in den BIOS/UEFI-Einstellungen des Mainboards aktivieren.','El arranque seguro protege contra malware que se carga antes de Windows. Se puede activar en la BIOS/UEFI de la placa base.'],
+['Secure Boot','Secure Boot','Secure Boot','Secure Boot'],
+['Pulpit zdalny jest włączony','Remote Desktop is on','Remotedesktop ist aktiviert','El Escritorio remoto está activado'],
+['Jeśli nie łączysz się zdalnie z tym komputerem, wyłącz Pulpit zdalny — to częsty cel ataków.','If you do not connect to this computer remotely, turn off Remote Desktop — it is a common target of attacks.','Wenn du dich nicht aus der Ferne mit diesem Computer verbindest, deaktiviere Remotedesktop – ein häufiges Angriffsziel.','Si no te conectas a este equipo de forma remota, desactiva el Escritorio remoto: es un objetivo habitual de ataques.'],
+['Pulpit zdalny','Remote Desktop','Remotedesktop','Escritorio remoto'],
+['Aktualizacje czekają na restart','Updates are waiting for a restart','Updates warten auf einen Neustart','Las actualizaciones esperan un reinicio'],
+['Część poprawek bezpieczeństwa zacznie działać dopiero po ponownym uruchomieniu komputera.','Some security fixes only take effect after the computer restarts.','Einige Sicherheitskorrekturen wirken erst nach einem Neustart.','Algunas correcciones de seguridad solo se aplican tras reiniciar el equipo.'],
+['Dawno nie instalowano aktualizacji Windows','Windows updates have not been installed for a long time','Lange keine Windows-Updates installiert','Hace mucho que no se instalan actualizaciones de Windows'],
+['od ostatniej','since the last one','seit dem letzten','desde la última'],
+['Aktualizacje zawierają łatki bezpieczeństwa. Sprawdź Windows Update.','Updates include security patches. Check Windows Update.','Updates enthalten Sicherheitspatches. Prüfe Windows Update.','Las actualizaciones incluyen parches de seguridad. Revisa Windows Update.'],
+['Aktualizacje Windows','Windows updates','Windows-Updates','Actualizaciones de Windows'],
+['ostatnia {0}','last {0}','zuletzt {0}','última {0}'],
+['Dysk','Disk','Laufwerk','Disco'],
+['Dysk {0}','Disk {0}','Laufwerk {0}','Disco {0}'],
+['Dysk {0} zgłasza awarię','Disk {0} reports a failure','Laufwerk {0} meldet einen Defekt','El disco {0} informa de un fallo'],
+['System oznaczył dysk jako uszkodzony. Jak najszybciej zrób kopię ważnych plików na inny nośnik i rozważ wymianę dysku.','The system has marked the disk as failed. Back up important files to another drive as soon as possible and consider replacing the disk.','Das System hat das Laufwerk als defekt markiert. Sichere wichtige Dateien so schnell wie möglich auf ein anderes Medium und erwäge einen Austausch.','El sistema ha marcado el disco como dañado. Copia cuanto antes los archivos importantes a otro soporte y plantéate cambiar el disco.'],
+['Zarządzanie dyskami','Disk Management','Datenträgerverwaltung','Administración de discos'],
+['Dysk {0} zgłasza ostrzeżenie','Disk {0} reports a warning','Laufwerk {0} meldet eine Warnung','El disco {0} muestra una advertencia'],
+['Dysk sygnalizuje problem (np. kończącą się rezerwę komórek). Zrób kopię zapasową ważnych danych i obserwuj jego stan.','The disk signals a problem (e.g. running out of spare cells). Back up important data and keep an eye on it.','Das Laufwerk meldet ein Problem (z. B. knappe Reservezellen). Sichere wichtige Daten und beobachte seinen Zustand.','El disco indica un problema (p. ej., se agotan las celdas de reserva). Haz una copia de seguridad de los datos importantes y vigila su estado.'],
+['SSD {0} jest prawie zużyty','SSD {0} is almost worn out','SSD {0} ist fast verschlissen','El SSD {0} está casi gastado'],
+['zużycia','wear','Verschleiß','desgaste'],
+['Dysk wykorzystał niemal całą deklarowaną wytrzymałość zapisu. Zaplanuj wymianę i trzymaj kopię zapasową.','The disk has used almost all of its rated write endurance. Plan a replacement and keep a backup.','Das Laufwerk hat fast seine gesamte angegebene Schreibausdauer verbraucht. Plane einen Austausch und halte ein Backup bereit.','El disco ha consumido casi toda su resistencia de escritura declarada. Planifica el cambio y ten una copia de seguridad.'],
+['SSD {0} jest mocno zużyty','SSD {0} is heavily worn','SSD {0} ist stark verschlissen','El SSD {0} está muy gastado'],
+['Dysk zużył większość deklarowanej wytrzymałości. Działa poprawnie, ale warto mieć kopię zapasową.','The disk has used most of its rated endurance. It works fine, but keep a backup.','Das Laufwerk hat den Großteil seiner Ausdauer verbraucht. Es funktioniert, aber ein Backup ist ratsam.','El disco ha consumido la mayor parte de su resistencia. Funciona bien, pero conviene tener una copia de seguridad.'],
+['Błędy odczytu/zapisu na {0}','Read/write errors on {0}','Lese-/Schreibfehler auf {0}','Errores de lectura/escritura en {0}'],
+['błędów','errors','Fehler','errores'],
+['{0} błędów','{0} errors','{0} Fehler','{0} errores'],
+['Dysk zgłosił nienaprawialne błędy. Pojedyncze mogą być przypadkowe, ale ich przyrost to sygnał do zrobienia kopii zapasowej.','The disk reported uncorrectable errors. A few can be random, but a growing number is a sign to back up.','Das Laufwerk meldet nicht korrigierbare Fehler. Einzelne können zufällig sein, aber ein Anstieg ist ein Signal für ein Backup.','El disco informó de errores no corregibles. Alguno aislado puede ser casual, pero si aumentan es momento de hacer una copia de seguridad.'],
+['Dysk {0} jest gorący','Disk {0} is hot','Laufwerk {0} ist heiß','El disco {0} está caliente'],
+['Dyski NVMe zwalniają przy wysokiej temperaturze. Pomaga radiator na dysk lub lepszy przepływ powietrza.','NVMe drives slow down when hot. A heatsink on the drive or better airflow helps.','NVMe-Laufwerke werden bei hoher Temperatur langsamer. Ein Kühlkörper oder besserer Luftstrom hilft.','Los discos NVMe se ralentizan con temperatura alta. Ayuda un disipador o un mejor flujo de aire.'],
+['Stan dysku','Disk health','Laufwerkszustand','Estado del disco'],
+['brak danych','no data','keine Daten','sin datos'],
+['· zużycie {0}%','· wear {0}%','· Verschleiß {0} %','· desgaste {0} %'],
+['zużycie {0}%','wear {0}%','Verschleiß {0} %','desgaste {0} %'],
+['zużycie','wear','Verschleiß','desgaste'],
+['Wysoka temperatura procesora','High CPU temperature','Hohe CPU-Temperatur','Temperatura alta del procesador'],
+['Procesor przekroczył Twój próg {0} °C. Nowe procesory (np. Ryzen 7000) pod pełnym obciążeniem celowo pracują blisko 95 °C, ale stała wysoka temperatura obniża taktowanie. Sprawdź chłodzenie i pastę termoprzewodzącą.','The CPU exceeded your {0} °C limit. New CPUs (e.g. Ryzen 7000) deliberately run close to 95 °C under full load, but a constantly high temperature lowers the clock speed. Check the cooling and thermal paste.','Der Prozessor hat deine Grenze von {0} °C überschritten. Neue Prozessoren (z. B. Ryzen 7000) laufen unter Volllast bewusst nahe 95 °C, aber dauerhaft hohe Temperatur senkt den Takt. Prüfe Kühlung und Wärmeleitpaste.','El procesador superó tu umbral de {0} °C. Los procesadores nuevos (p. ej., Ryzen 7000) trabajan a propósito cerca de 95 °C a plena carga, pero una temperatura alta constante reduce la frecuencia. Revisa la refrigeración y la pasta térmica.'],
+['Procesor jest gorący bez obciążenia','The CPU is hot while idle','Der Prozessor ist ohne Last heiß','El procesador está caliente sin carga'],
+['Tak wysoka temperatura przy niemal bezczynnym procesorze zwykle oznacza problem z chłodzeniem: zakurzony radiator, źle dociśnięty cooler lub zaschniętą pastę.','Such a high temperature with an almost idle CPU usually means a cooling problem: a dusty heatsink, a badly seated cooler or dried-out paste.','Eine so hohe Temperatur bei fast untätigem Prozessor deutet meist auf ein Kühlproblem hin: verstaubter Kühler, schlecht sitzender Kühler oder eingetrocknete Paste.','Una temperatura tan alta con el procesador casi inactivo suele indicar un problema de refrigeración: disipador con polvo, disipador mal asentado o pasta reseca.'],
+['Komputer nie był restartowany od {0} dni','The computer has not been restarted for {0} days','Der Computer wurde seit {0} Tagen nicht neu gestartet','El equipo no se ha reiniciado en {0} días'],
+['bez restartu','without restart','ohne Neustart','sin reiniciar'],
+['Długa praca bez restartu sprzyja wyciekom pamięci i odkłada instalację aktualizacji. Zrestartuj komputer, gdy będzie Ci wygodnie.','Running a long time without a restart encourages memory leaks and delays updates. Restart the computer when it suits you.','Lange Laufzeit ohne Neustart begünstigt Speicherlecks und verzögert Updates. Starte den Computer neu, wenn es dir passt.','Mucho tiempo sin reiniciar favorece las fugas de memoria y retrasa las actualizaciones. Reinicia el equipo cuando te venga bien.'],
+['Czas na restart','Time for a restart','Zeit für einen Neustart','Hora de reiniciar'],
+['Komputer działa od ponad tygodnia. Restart odświeży pamięć i dokończy oczekujące aktualizacje.','The computer has been running for over a week. A restart refreshes memory and finishes pending updates.','Der Computer läuft seit über einer Woche. Ein Neustart frischt den Speicher auf und schließt ausstehende Updates ab.','El equipo lleva más de una semana encendido. Reiniciar refresca la memoria y termina las actualizaciones pendientes.'],
+['Świetna forma','Excellent shape','Bestens in Form','En plena forma'],
+['Twój komputer działa bardzo dobrze. Nie ma nic pilnego do zrobienia.','Your computer is running very well. There is nothing urgent to do.','Dein Computer läuft sehr gut. Es gibt nichts Dringendes zu tun.','Tu equipo funciona muy bien. No hay nada urgente que hacer.'],
+['Dobra kondycja','Good shape','Gut in Form','Buen estado'],
+['Jest kilka drobiazgów, które warto przejrzeć, ale nic krytycznego.','There are a few small things worth checking, but nothing critical.','Es gibt ein paar Kleinigkeiten zum Prüfen, aber nichts Kritisches.','Hay algunos detalles que conviene revisar, pero nada crítico.'],
+['Wymaga uwagi','Needs attention','Braucht Aufmerksamkeit','Requiere atención'],
+['Kilka rzeczy wpływa na wydajność lub stabilność. Zacznij od najważniejszych.','A few things affect performance or stability. Start with the most important.','Einige Dinge beeinträchtigen Leistung oder Stabilität. Beginne mit den wichtigsten.','Varias cosas afectan al rendimiento o la estabilidad. Empieza por las más importantes.'],
+['Potrzebna interwencja','Action needed','Handlungsbedarf','Se necesita intervenir'],
+['Są problemy, które mogą realnie spowalniać komputer. Zajmij się nimi jak najszybciej.','There are problems that can really slow the computer down. Deal with them as soon as possible.','Es gibt Probleme, die den Computer spürbar verlangsamen können. Kümmere dich so bald wie möglich darum.','Hay problemas que pueden ralentizar de verdad el equipo. Ocúpate de ellos lo antes posible.'],
+['{0} zalecenie →','{0} recommendation →','{0} Empfehlung →','{0} recomendación →'],
+['{0} zalecenia →','{0} recommendations →','{0} Empfehlungen →','{0} recomendaciones →'],
+['{0} zaleceń →','{0} recommendations →','{0} Empfehlungen →','{0} recomendaciones →'],
+['Brak zaleceń →','No recommendations →','Keine Empfehlungen →','Sin recomendaciones →'],
+['zalecenia','recommendations','Empfehlungen','recomendaciones'],
+['wskazówki','tips','Tipps','consejos'],
+['w porządku','OK','in Ordnung','correcto'],
+['Pokaż ukryte ({0})','Show hidden ({0})','Ausgeblendete anzeigen ({0})','Mostrar ocultas ({0})'],
+['Wszystkie','All','Alle','Todas'],
+['Ukryj na 24 h','Hide for 24 h','24 h ausblenden','Ocultar 24 h'],
+['Brak zaleceń w tej kategorii','No recommendations in this category','Keine Empfehlungen in dieser Kategorie','No hay recomendaciones en esta categoría'],
+['Wszystko w porządku!','Everything is fine!','Alles in Ordnung!','¡Todo está bien!'],
+['Komputer przeszedł wszystkie testy.','The computer passed all checks.','Der Computer hat alle Prüfungen bestanden.','El equipo ha superado todas las comprobaciones.'],
+['Trwa przegląd systemu…','System check in progress…','Systemprüfung läuft…','Revisando el sistema…'],
+['testów','checks','Prüfungen','comprobaciones'],
+['Procesor mocno obciążony','CPU under heavy load','Prozessor stark ausgelastet','Procesador muy cargado'],
+['Dużo zajętej pamięci RAM','High RAM usage','Viel Arbeitsspeicher belegt','Mucha RAM ocupada'],
+['Wysoka temperatura GPU','High GPU temperature','Hohe GPU-Temperatur','Temperatura alta de la GPU'],
+['Mało miejsca na {0}','Low space on {0}','Wenig Platz auf {0}','Poco espacio en {0}'],
+['Kondycja','Health','Zustand','Estado'],
+['{0} zaleceń · {1} testów zaliczonych','{0} recommendations · {1} checks passed','{0} Empfehlungen · {1} Prüfungen bestanden','{0} recomendaciones · {1} comprobaciones superadas'],
+['{0} zaleceń · {1} testów w porządku','{0} recommendations · {1} checks OK','{0} Empfehlungen · {1} Prüfungen in Ordnung','{0} recomendaciones · {1} comprobaciones correctas'],
+['Sprzęt i system','Hardware and system','Hardware und System','Hardware y sistema'],
+['Bieżące parametry','Current readings','Aktuelle Werte','Valores actuales'],
+['Obciążenie CPU','CPU load','CPU-Auslastung','Carga de CPU'],
+['Temperatura CPU','CPU temperature','CPU-Temperatur','Temperatura de CPU'],
+['Raport o komputerze {0}','Report for computer {0}','Bericht für Computer {0}','Informe del equipo {0}'],
+['h pracy','h powered on','Betriebsstunden','h de uso'],
+['{0} h pracy','{0} h powered on','{0} Betriebsstunden','{0} h de uso'],
+['Najbardziej obciążające procesy','Heaviest processes','Am stärksten belastende Prozesse','Procesos que más cargan'],
+['Raport zapisany','Report saved','Bericht gespeichert','Informe guardado'],
+['Nie udało się zapisać raportu','Could not save the report','Bericht konnte nicht gespeichert werden','No se pudo guardar el informe'],
+['Spróbuj innego folderu.','Try another folder.','Versuche einen anderen Ordner.','Prueba otra carpeta.'],
+['moduł pomiarowy nie działa','sensor service is not running','Messmodul läuft nicht','el módulo de medición no funciona'],
+['wymaga administratora','requires administrator','erfordert Administrator','requiere administrador'],
+['brak sterownika PawnIO','PawnIO driver missing','PawnIO-Treiber fehlt','falta el controlador PawnIO'],
+['czujnik nie zwraca danych','sensor returns no data','Sensor liefert keine Daten','el sensor no devuelve datos'],
+['błąd uruchomienia','failed to start','Startfehler','error al iniciar'],
+['brak PresentMon','PresentMon missing','PresentMon fehlt','falta PresentMon'],
+['uruchamianie…','starting…','wird gestartet…','iniciando…'],
+['niedostępne','unavailable','nicht verfügbar','no disponible'],
+['działa','working','aktiv','funciona'],
+['działa w tle (uprawnienia systemu)','running in the background (system rights)','läuft im Hintergrund (Systemrechte)','funciona en segundo plano (permisos del sistema)'],
+['zainstalowany, ale nie działa — kliknij „Napraw”','installed but not running — click “Repair”','installiert, läuft aber nicht – klicke auf „Reparieren“','instalado, pero no funciona: pulsa «Reparar»'],
+['nie zainstalowany','not installed','nicht installiert','no instalado'],
+['zainstalowany','installed','installiert','instalado'],
+['działa — liczy klatki w grze na pierwszym planie','working — counts frames of the game in the foreground','aktiv – zählt die Bilder des Spiels im Vordergrund','funciona: cuenta los fotogramas del juego en primer plano'],
+['brak sterownika PawnIO — kliknij „Napraw”','PawnIO driver missing — click “Repair”','PawnIO-Treiber fehlt – klicke auf „Reparieren“','falta el controlador PawnIO: pulsa «Reparar»'],
+['Licznik FPS','FPS counter','FPS-Zähler','Contador de FPS'],
+['Sterownik PawnIO','PawnIO driver','PawnIO-Treiber','Controlador PawnIO'],
+['SMART dysków','Disk SMART','Laufwerks-SMART','SMART de los discos'],
+['pełne dane (temperatura, zużycie, godziny pracy)','full data (temperature, wear, power-on hours)','vollständige Daten (Temperatur, Verschleiß, Betriebsstunden)','datos completos (temperatura, desgaste, horas de uso)'],
+['tylko ogólny stan zdrowia','overall health only','nur allgemeiner Zustand','solo el estado general'],
+['Wszystkie czujniki są dostępne','All sensors are available','Alle Sensoren sind verfügbar','Todos los sensores están disponibles'],
+['Moduł pomiarowy nie działa — część czujników jest niedostępna','The sensor service is not running — some sensors are unavailable','Das Messmodul läuft nicht – einige Sensoren sind nicht verfügbar','El módulo de medición no funciona: algunos sensores no están disponibles'],
+['Aby włączyć moduł, zainstaluj aplikację instalatorem (Program Files)','To enable the service, install the app with the installer (Program Files)','Um das Modul zu aktivieren, installiere die App mit dem Installer (Program Files)','Para activar el módulo, instala la aplicación con el instalador (Program Files)'],
+['Napraw','Repair','Reparieren','Reparar'],
+['Zdrowy','Healthy','Gesund','Correcto'],
+['Ostrzeżenie','Warning','Warnung','Advertencia'],
+['Awaria','Failure','Defekt','Fallo'],
+['Nieznany','Unknown','Unbekannt','Desconocido'],
+['{0} · szczegóły po uruchomieniu jako administrator','{0} · details when run as administrator','{0} · Details bei Ausführung als Administrator','{0} · detalles al ejecutar como administrador'],
+['Nie znaleziono dysków','No disks found','Keine Laufwerke gefunden','No se encontraron discos'],
+['nie wykryto','not detected','nicht erkannt','no detectada'],
+['szczyt ↓','peak ↓','Spitze ↓','pico ↓'],
+['szczyt ↑','peak ↑','Spitze ↑','pico ↑'],
+['wątków','threads','Threads','hilos'],
+['{0} wątków{1}','{0} threads{1}','{0} Threads{1}','{0} hilos{1}'],
+['Zbieranie danych…','Collecting data…','Daten werden gesammelt…','Recopilando datos…'],
+['Dobranoc','Good night','Gute Nacht','Buenas noches'],
+['Dzień dobry','Good morning','Guten Morgen','Buenos días'],
+['Cześć','Hello','Hallo','Hola'],
+['Dobry wieczór','Good evening','Guten Abend','Buenas tardes'],
+['{0} · wszystkie podzespoły w jednym miejscu','{0} · all components in one place','{0} · alle Komponenten an einem Ort','{0} · todos los componentes en un solo lugar'],
+['{0} · {1} rdzeni / {2} wątków','{0} · {1} cores / {2} threads','{0} · {1} Kerne / {2} Threads','{0} · {1} núcleos / {2} hilos'],
+['Średnio w zakresie','Average in range','Durchschnitt im Zeitraum','Media en el rango'],
+['Szczyt sesji','Session peak','Sitzungsspitze','Pico de la sesión'],
+['Najbardziej obciążony wątek','Busiest thread','Am stärksten belasteter Thread','Hilo más cargado'],
+['Nie wykryto karty graficznej.','No graphics card detected.','Keine Grafikkarte erkannt.','No se detectó ninguna tarjeta gráfica.'],
+['rdzeń {0} MHz','core {0} MHz','Kern {0} MHz','núcleo {0} MHz'],
+['dane z liczników Windows','data from Windows counters','Daten aus Windows-Leistungsindikatoren','datos de los contadores de Windows'],
+['pamięci operacyjnej','of main memory','des Arbeitsspeichers','de la memoria principal'],
+['Zajętość','Usage','Belegung','Ocupación'],
+['Szczyt pobierania','Download peak','Download-Spitze','Pico de descarga'],
+['Pobrano od startu','Downloaded since start','Seit Start heruntergeladen','Descargado desde el inicio'],
+['Wysłano od startu','Uploaded since start','Seit Start hochgeladen','Subido desde el inicio'],
+['prędkość nieznana','speed unknown','Geschwindigkeit unbekannt','velocidad desconocida'],
+['łącznie ↓ {0}','total ↓ {0}','gesamt ↓ {0}','total ↓ {0}'],
+['łącznie ↑ {0}','total ↑ {0}','gesamt ↑ {0}','total ↑ {0}'],
+['Brak aktywnych kart','No active adapters','Keine aktiven Adapter','No hay adaptadores activos'],
+['Pojemność','Capacity','Kapazität','Capacidad'],
+['szczyt zapisu {0} · odczytu {1}','write peak {0} · read {1}','Schreibspitze {0} · Lesen {1}','pico de escritura {0} · lectura {1}'],
+['{0} plików','{0} files','{0} Dateien','{0} archivos'],
+['{0} elementów','{0} items','{0} Elemente','{0} elementos'],
+['Otwórz','Open','Öffnen','Abrir'],
+['Analizuję…','Analysing…','Analysiere…','Analizando…'],
+['{0} procesów · pokazano najbardziej obciążające','{0} processes · showing the heaviest','{0} Prozesse · die am stärksten belastenden werden angezeigt','{0} procesos · se muestran los que más cargan'],
+['{0} procesów · {1}','{0} processes · {1}','{0} Prozesse · {1}','{0} procesos · {1}'],
+['{0} procesów','{0} processes','{0} Prozesse','{0} procesos'],
+['Brak procesów pasujących do „{0}”','No processes match “{0}”','Keine Prozesse passen zu „{0}“','Ningún proceso coincide con «{0}»'],
+['Wstrzymano','Paused','Pausiert','En pausa'],
+['Brak danych','No data','Keine Daten','Sin datos'],
+['Nie udało się otworzyć','Could not open','Konnte nicht geöffnet werden','No se pudo abrir'],
+['To narzędzie jest niedostępne w tym systemie.','This tool is not available on this system.','Dieses Tool ist auf diesem System nicht verfügbar.','Esta herramienta no está disponible en este sistema.'],
+['Tryb podglądu','Preview mode','Vorschaumodus','Modo de vista previa'],
+['tryb podglądu','preview mode','Vorschaumodus','modo de vista previa'],
+['Narzędzia Windows działają w aplikacji desktopowej.','Windows tools work in the desktop app.','Windows-Tools funktionieren in der Desktop-App.','Las herramientas de Windows funcionan en la aplicación de escritorio.'],
+['Ukryto zalecenie','Recommendation hidden','Empfehlung ausgeblendet','Recomendación oculta'],
+['Wróci za 24 godziny, jeśli problem nadal będzie aktualny.','It will come back in 24 hours if the problem is still there.','Sie kommt in 24 Stunden zurück, falls das Problem weiter besteht.','Volverá dentro de 24 horas si el problema sigue ahí.'],
+['Analiza zakończona','Analysis finished','Analyse abgeschlossen','Análisis terminado'],
+['Nie zainstalowano','Not installed','Nicht installiert','No se instaló'],
+['Zgoda w oknie Windows (UAC) nie została udzielona.','Permission in the Windows (UAC) window was not granted.','Die Zustimmung im Windows-Fenster (UAC) wurde nicht erteilt.','No se concedió el permiso en la ventana de Windows (UAC).'],
+['Instaluję moduł pomiarowy','Installing the sensor service','Messmodul wird installiert','Instalando el módulo de medición'],
+['To potrwa kilka sekund.','This will take a few seconds.','Das dauert ein paar Sekunden.','Tardará unos segundos.'],
+['Gotowe','Done','Fertig','Listo'],
+['Moduł pomiarowy działa.','The sensor service is running.','Das Messmodul läuft.','El módulo de medición funciona.'],
+['Nakładka włączona','Overlay on','Overlay eingeschaltet','Superposición activada'],
+['Nakładka wyłączona','Overlay off','Overlay ausgeschaltet','Superposición desactivada'],
+['Szybko przełączysz ją skrótem Ctrl+Shift+O.','Toggle it quickly with Ctrl+Shift+O.','Schnell umschalten mit Strg+Umschalt+O.','Actívala o desactívala rápido con Ctrl+Mayús+O.'],
+['Autostart włączony','Start with Windows on','Autostart eingeschaltet','Inicio automático activado'],
+['Autostart wyłączony','Start with Windows off','Autostart ausgeschaltet','Inicio automático desactivado'],
+['Aplikacja uruchomi się po zalogowaniu do Windows.','The app will start after you sign in to Windows.','Die App startet nach der Anmeldung bei Windows.','La aplicación se abrirá al iniciar sesión en Windows.'],
+['Aplikacja nie będzie startować z Windows.','The app will not start with Windows.','Die App startet nicht mehr mit Windows.','La aplicación no se iniciará con Windows.'],
+['Wyczyszczono historię','History cleared','Verlauf gelöscht','Historial borrado'],
+['Wykresy i rekordy zaczynają od nowa.','Charts and records start over.','Diagramme und Rekorde beginnen neu.','Los gráficos y récords empiezan de nuevo.'],
+['Przywrócono ustawienia domyślne','Default settings restored','Standardeinstellungen wiederhergestellt','Ajustes predeterminados restaurados'],
+['Dostępne w aplikacji desktopowej','Available in the desktop app','In der Desktop-App verfügbar','Disponible en la aplicación de escritorio'],
+['Dostępne w zainstalowanej wersji aplikacji (.exe)','Available in the installed app (.exe)','In der installierten App (.exe) verfügbar','Disponible en la versión instalada (.exe)'],
+['Zapisano','Saved','Gespeichert','Guardado'],
+['Wszystko w normie · {0}/100','All good · {0}/100','Alles im grünen Bereich · {0}/100','Todo en orden · {0}/100'],
+['{0} (+{1})','{0} (+{1})','{0} (+{1})','{0} (+{1})'],
+['szczyt ↓ {0}','peak ↓ {0}','Spitze ↓ {0}','pico ↓ {0}'],
+['szczyt ↑ {0}','peak ↑ {0}','Spitze ↑ {0}','pico ↑ {0}'],
+['{0} wolne z {1} ({2}% zajęte)','{0} free of {1} ({2}% used)','{0} frei von {1} ({2} % belegt)','{0} libres de {1} ({2} % ocupado)'],
+['{0} wolne z {1}','{0} free of {1}','{0} frei von {1}','{0} libres de {1}'],
+['{0} wolne','{0} free','{0} frei','{0} libres'],
+['{0} pamięci operacyjnej','{0} of main memory','{0} Arbeitsspeicher','{0} de memoria principal'],
+['{0} test','{0} check','{0} Prüfung','{0} comprobación'],
+['{0} testy','{0} checks','{0} Prüfungen','{0} comprobaciones'],
+['{0} testów','{0} checks','{0} Prüfungen','{0} comprobaciones'],
+// nakładka
+['brak gry','no game','kein Spiel','sin juego'],
+];
+
+let lang = 'pl', exact = new Map(), tpls = [], cache = new Map();
+const ESC = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function resolve(l) {
+  if (l && LANGS[l]) return l;
+  const n = (navigator.language || 'en').slice(0, 2).toLowerCase();
+  return LANGS[n] ? n : 'en';
+}
+
+function build() {
+  exact = new Map(); tpls = []; cache = new Map();
+  const i = { en: 1, de: 2, es: 3 }[lang];
+  if (!i) return;
+  for (const r of ROWS) {
+    const pl = r[0], t = r[i];
+    if (!t) continue;
+    const ph = pl.match(/\{\d\}/g);
+    if (!ph) { exact.set(pl, t); continue; }
+    const re = new RegExp('^' + pl.split(/(\{\d\})/).map(p => /^\{\d\}$/.test(p) ? '([\\s\\S]*?)' : ESC(p)).join('') + '$');
+    tpls.push({ re, order: ph.map(x => +x[1]), t, lit: pl.replace(/\{\d\}/g, '').length });
+  }
+  tpls.sort((a, b) => b.lit - a.lit);  // dłuższe (bardziej konkretne) wzorce najpierw
+}
+
+function apply(k, core, d) {
+  const { re, order, t } = tpls[k];
+  const m = core.match(re);
+  if (!m) return null;
+  const v = [];
+  order.forEach((n, j) => { v[n] = m[j + 1]; });
+  return t.replace(/\{(\d)\}/g, (_, n) => { const x = v[n] ?? ''; return d < 2 ? tr(x, d + 1) : x; });
+}
+
+function tr(s, d = 0) {
+  if (lang === 'pl' || !s) return s;
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s), core = m[2];
+  if (!/[A-Za-zÀ-ž]{2}/.test(core)) return s;
+  let out = exact.get(core);
+  if (out === undefined) {
+    const key = core.replace(/\d+(?:[.,]\d+)?/g, '#');
+    const hit = cache.get(key);
+    out = null;
+    if (hit !== undefined && hit >= 0) out = apply(hit, core, d);
+    if (out === null && hit !== -1) {
+      for (let k = 0; k < tpls.length && out === null; k++) { out = apply(k, core, d); if (out !== null) { if (cache.size > 4000) cache.clear(); cache.set(key, k); } }
+      if (out === null) cache.set(key, -1);
+    }
+    if (out === null) return s;
+  }
+  return m[1] + out + m[3];
+}
+
+// ---------------------------------------------------------------- DOM
+const ATTRS = ['title', 'placeholder', 'aria-label'];
+const SRC = new WeakMap();  // węzeł/element -> {klucz: [oryginał, ostatnio wstawione]}
+const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE']);
+
+function trText(n) {
+  const cur = n.nodeValue, o = SRC.get(n);
+  const src = o && o[1] === cur ? o[0] : cur;
+  const out = tr(src);
+  SRC.set(n, [src, out]);
+  if (out !== cur) n.nodeValue = out;
+}
+function trAttr(el, a) {
+  const cur = el.getAttribute(a);
+  if (cur == null) return;
+  let o = SRC.get(el); if (!o) SRC.set(el, o = {});
+  const p = o[a], src = p && p[1] === cur ? p[0] : cur, out = tr(src);
+  o[a] = [src, out];
+  if (out !== cur) el.setAttribute(a, out);
+}
+function walk(root) {
+  if (!root) return;
+  if (root.nodeType === 3) { if (!(root.parentNode && SKIP.has(root.parentNode.nodeName))) trText(root); return; }
+  if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+  if (root.nodeType === 1) { if (SKIP.has(root.nodeName)) return; ATTRS.forEach(a => root.hasAttribute(a) && trAttr(root, a)); }
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+    acceptNode: n => n.nodeType === 1 && SKIP.has(n.nodeName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  let n;
+  while ((n = w.nextNode())) {
+    if (n.nodeType === 3) trText(n);
+    else ATTRS.forEach(a => n.hasAttribute(a) && trAttr(n, a));
+  }
+}
+
+let observer = null;
+function observe() {
+  if (observer || !document.body) return;
+  observer = new MutationObserver(list => {
+    if (lang === 'pl') return;
+    for (const r of list) {
+      if (r.type === 'characterData') trText(r.target);
+      else if (r.type === 'attributes') trAttr(r.target, r.attributeName);
+      else r.addedNodes.forEach(walk);
+    }
+  });
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+}
+
+function set(l) {
+  const nl = resolve(l);
+  const changed = nl !== lang;
+  lang = nl;
+  build();
+  document.documentElement.lang = lang;  // tytułu okna nie zmieniamy - aplikacja szuka okien po tytule
+  observe();
+  if (changed || lang !== 'pl') walk(document.body);
+  return lang;
+}
+
+// cały dokument HTML (np. zapisywany raport)
+function html(src) {
+  if (lang === 'pl') return src;
+  const doc = new DOMParser().parseFromString(src, 'text/html');
+  doc.documentElement.lang = lang;
+  doc.title = tr(doc.title);
+  walk(doc.body);
+  return '<!DOCTYPE html>' + doc.documentElement.outerHTML;
+}
+
+window.I18N = { set, tr, html, LANGS, get lang() { return lang; }, get locale() { return LOCALES[lang]; } };
+window.T = tr;
+})();
+</script>
+<script>
+"use strict";
+/* ================= helpers ================= */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const V = n => getComputedStyle(document.body||document.documentElement).getPropertyValue(n).trim();
+let FG='255,255,255';
+const COL = {}; ['cpu','cpu2','ram','ram2','gpu','gpu2','temp','temp2','down','up','rd','wr','pow','ok','warn','bad','info','dim','muted'].forEach(k=>COL[k]=V('--'+k));
+function fmtB(b,d=1){ if(b==null||isNaN(b)) return '—'; const u=['B','KB','MB','GB','TB']; let i=0; while(Math.abs(b)>=1024&&i<u.length-1){b/=1024;i++} return (i?b.toFixed(b>=100?0:d):Math.round(b))+' '+u[i]; }
+const fmtR = b => fmtB(b)+'/s';
+const pct = v => v==null?'—':(+v).toFixed(v<10?1:0)+'%';
+function fmtDur(s){ s=Math.floor(s); const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60); return (d?d+' d ':'')+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); }
+function level(v,w=70,b=90){ return v==null?null:v>=b?COL.bad:v>=w?COL.warn:null; }
+function hexA(hex,a){ const n=parseInt(hex.slice(1),16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
+const avatarColor = s => { let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))>>>0; return `hsl(${h%360} 70% 68%)`; };
+const plural = (n,a,b,c) => n===1?a:(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20))?b:c;
+
+const ICON = {
+  cpu:'<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
+  mem:'<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 11v2M10 11v2M14 11v2M18 11v2"/>',
+  disk:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  temp:'<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/>',
+  gpu:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="9" cy="12" r="3"/><path d="M15 10h3M15 14h3"/>',
+  power:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  rocket:'<path d="M5 15c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9a2.2 2.2 0 0 0-2.9-.1z"/><path d="M12 15l-3-3a22 22 0 0 1 2-4A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22.4 22.4 0 0 1-4 2z"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  trash:'<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  swap:'<path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/>',
+  fan:'<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7s3 4 0 6M14 12c4 0 7 1 7 4s-4 3-6 0M12 14c0 4-1 7-4 7s-3-4 0-6M10 12c-4 0-7-1-7-4s4-3 6 0"/>',
+  check:'<path d="M20 6L9 17l-5-5"/>',
+  bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  wall:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 15h18M9 4v5M15 9v6M9 15v5"/>',
+  update:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  remote:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M16 7l3 3M14 9l2 2"/>',
+};
+const svg = (k,sw=2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICON[k]||ICON.info}</svg>`;
+
+/* ================= data source: pywebview bridge or HTTP (dev) ================= */
+const Bridge = {
+  native:false,
+  async call(name,...args){
+    if(this.native) return window.pywebview.api[name](...args);
+    if(name==='get_stats') return (await fetch('/api/stats')).json();
+    if(name==='get_info') return (await fetch('/api/info')).json();
+    if(name==='get_insights') return (await fetch('/api/insights')).json();
+    if(name==='get_settings') return JSON.parse(localStorage.getItem('ms_settings')||'{}');
+    if(name==='set_pref'){ const s=JSON.parse(localStorage.getItem('ms_settings')||'{}'); s[args[0]]=args[1]; localStorage.setItem('ms_settings',JSON.stringify(s)); return true; }
+    if(name==='reset_prefs'){ localStorage.removeItem('ms_settings'); return {}; }
+    return null;
+  }
+};
+
+/* ================= state ================= */
+const DEF = {interval:1000, window:120, view:'overview', accent:'ocean', aurora:true, notify:true, sound:false, thr_cpu:85, thr_ram:85, thr_gtemp:80, thr_disk:90, thr_ctemp:90, theme:'dark', lang:'auto', close_to_tray:true, start_hidden:false, overlay:false, overlay_pos:'tr', overlay_opacity:95, overlay_style:'panel', dismissed:{}};
+const S = { ...DEF, paused:false,  info:{}, ins:null, last:null, procSort:'cpu', procDir:-1, q:'', advFilter:'all', autostart:false, canAuto:false, version:'' };
+const npts = () => Math.max(10, Math.round(S.window*1000/S.interval));
+function setPref(k,v){ S[k]=v; Bridge.call('set_pref',k,v); }
+
+const ACCENTS = { ocean:['#38bdf8','#818cf8'], violet:['#a78bfa','#f472b6'], emerald:['#34d399','#22d3ee'], sunset:['#fb923c','#f43f5e'], gold:['#fbbf24','#f97316'], ice:['#e2e8f0','#94a3b8'] };
+function applyAccent(){ const [a,b]=ACCENTS[S.accent]||ACCENTS.ocean; const r=document.documentElement.style; r.setProperty('--accent',a); r.setProperty('--accent2',b);
+  document.querySelectorAll('#swAccent button').forEach(x=>x.classList.toggle('on',x.dataset.k===S.accent)); }
+
+/* ================= history ================= */
+const MAXH = 3600;
+const H = {t:[]}; const KEYS=['cpu','ram','swap','gpu','gtemp','gpow','gpowpct','vram','vrampct','gclk','gmclk','down','up','rd','wr','freq','memctl'];
+KEYS.forEach(k=>H[k]=[]); H.cores=[];
+const PEAK = {};
+function resetHistory(){ H.t.length=0; KEYS.forEach(k=>H[k].length=0); H.cores=[]; for(const k in PEAK) delete PEAK[k]; Object.assign(PEAK,{gtemp:0,gpow:0,down:0,up:0,rd:0,wr:0,cpu:0}); }
+resetHistory();
+function metrics(d){ const g=d.gpus&&d.gpus[0];
+  return {cpu:d.cpu.total, ram:d.mem.percent, swap:d.swap.percent, gpu:g?.util, gtemp:g?.temp, gpow:g?.power,
+    gpowpct:g&&g.power_limit?g.power/g.power_limit*100:null, vram:g?g.mem_used*1048576:null, vrampct:g&&g.mem_total?g.mem_used/g.mem_total*100:null,
+    gclk:g?.clock, gmclk:g?.mem_clock, memctl:g?.mem_util, down:d.net.down, up:d.net.up, rd:d.disk.read, wr:d.disk.write, freq:d.cpu.freq}; }
+function pushH(d){
+  const v=metrics(d);
+  H.t.push(d.t); KEYS.forEach(k=>H[k].push(v[k]??null));
+  d.cpu.cores.forEach((c,i)=>{ (H.cores[i]||(H.cores[i]=[])).push(c); });
+  if(H.t.length>MAXH){ H.t.shift(); KEYS.forEach(k=>H[k].shift()); H.cores.forEach(a=>a.shift()); }
+  for(const k in PEAK) if(v[k]!=null && v[k]>PEAK[k]) PEAK[k]=v[k];
+  return v;
+}
+function avgLast(key, seconds){ const n=Math.max(1,Math.round(seconds*1000/S.interval)); const a=H[key].slice(-n).filter(v=>v!=null); return a.length? a.reduce((x,y)=>x+y,0)/a.length : null; }
+
+/* ================= gauge ================= */
+let gid=0;
+function makeGauge(el, c1, c2, label, size=104, sw=9){
+  const id='gg'+(gid++), c=size/2, r=c-sw/2-4, C=2*Math.PI*r, arc=C*0.75;
+  // poświata może wychodzić poza obraz (overflow:visible) - inaczej krawędź SVG ucina ją do kwadratu
+  const blur = size>=80 ? 6 : 3, glow = col => `drop-shadow(0 0 ${blur}px ${hexA(col,.45)})`;
+  el.innerHTML = `<svg viewBox="0 0 ${size} ${size}" style="overflow:visible"><defs><linearGradient id="${id}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
+  <g transform="rotate(135 ${c} ${c})"><circle cx="${c}" cy="${c}" r="${r}" fill="none" style="stroke:rgba(var(--fg),.06)" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${arc} ${C}"/>
+  <circle class="arc" cx="${c}" cy="${c}" r="${r}" fill="none" stroke="url(#${id})" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${arc} ${C}" stroke-dashoffset="${arc}" style="filter:${glow(c1)}"/></g></svg>
+  ${label!==null?`<div class="gv"><b class="num">—</b><span>${label}</span></div>`:''}`;
+  const a=el.querySelector('.arc'), b=el.querySelector('b'), st=el.querySelectorAll('stop');
+  return { set(p, text, unit='%', alert=null){ p=Math.max(0,Math.min(100,p??0)); a.style.strokeDashoffset = arc*(1-p/100);
+      st[0].setAttribute('stop-color', alert||c1); st[1].setAttribute('stop-color', alert||c2); a.style.filter=glow(alert||c1);
+      if(b) b.innerHTML = (text??'—')+`<small>${unit}</small>`; } };
+}
+
+/* ================= chart ================= */
+const CHARTS=[];
+class Chart{
+  constructor(cv, series, o={}){ this.cv=cv; this.series=series; this.o=o; this.hover=null;
+    if(!o.spark){ cv.addEventListener('mousemove',e=>{ const r=cv.getBoundingClientRect(); this.hover={x:e.clientX-r.left,y:e.clientY-r.top}; this.draw(); });
+      cv.addEventListener('mouseleave',()=>{ this.hover=null; $('tip').style.display='none'; this.draw(); }); }
+    CHARTS.push(this); }
+  draw(){
+    const cv=this.cv; if(!cv.offsetParent) return;
+    const dpr=devicePixelRatio||1, W=cv.clientWidth, Hh=cv.clientHeight; if(!W||!Hh) return;
+    if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(Hh*dpr)){ cv.width=Math.round(W*dpr); cv.height=Math.round(Hh*dpr); }
+    const x=cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,W,Hh);
+    const o=this.o, sp=o.spark;
+    const avail=this.series[0].data? this.series[0].data().length : H.t.length;
+    const n=Math.max(2, Math.min(o.points?o.points():npts(), Math.max(avail, sp?20:30)));
+    const pl=sp?0:(o.axis2?50:56), pr=sp?0:(o.axis2?52:10), pt=sp?3:10, pb=sp?1:22, w=W-pl-pr, h=Hh-pt-pb;
+    const src=this.series.map(s=>{ const a=s.data?s.data():H[s.key]; return a.slice(-n); });
+    const len=src[0]?.length||0;
+    let max=o.max; if(!max){ max=o.min||1; src.forEach((d,i)=>{ if(this.series[i].axis2) return; d.forEach(v=>{ if(v!=null&&v>max) max=v; }); }); max=nice(max*1.08); }
+    let max2=o.max2||0; if(o.axis2&&!o.max2){ max2=1; src.forEach((d,i)=>{ if(!this.series[i].axis2) return; d.forEach(v=>{ if(v!=null&&v>max2) max2=v; }); }); max2=nice(max2*1.08); }
+    const fmt=o.fmt||(v=>Math.round(v)+'%'), fmt2=o.fmt2||fmt;
+    if(!sp){
+      x.font='11px "Segoe UI Variable Text","Segoe UI",sans-serif'; x.textBaseline='middle';
+      for(let i=0;i<=4;i++){ const y=Math.round(pt+h*i/4)+.5;
+        x.strokeStyle=i===4?`rgba(${FG},.09)`:`rgba(${FG},.04)`; x.setLineDash(i===4?[]:[3,4]); x.beginPath(); x.moveTo(pl,y); x.lineTo(W-pr,y); x.stroke(); x.setLineDash([]);
+        x.fillStyle=COL.dim; x.textAlign='right'; x.fillText(fmt(max*(1-i/4)),pl-10,y);
+        if(o.axis2){ x.textAlign='left'; x.fillText(fmt2(max2*(1-i/4)),W-pr+10,y); } }
+      if(o.thr){ const tv=o.thr(); if(tv!=null&&tv<=max){ const y=pt+h*(1-tv/max); x.strokeStyle=hexA(COL.bad,.5); x.setLineDash([2,3]); x.beginPath(); x.moveTo(pl,y); x.lineTo(W-pr,y); x.stroke(); x.setLineDash([]);
+        x.fillStyle=hexA(COL.bad,.8); x.textAlign='right'; x.fillText(T('próg'),W-pr-4,y-8); } }
+      x.textAlign='left'; x.textBaseline='alphabetic'; x.fillStyle=COL.dim; x.fillText(winLabel(n),pl,Hh-4); x.textAlign='right'; x.fillText(T('teraz'),W-pr,Hh-4);
+    }
+    const X=i=>pl+w*(n-len+i)/(n-1);
+    const pts=src.map((d,si)=>{ const m=this.series[si].axis2?max2:max; return d.map((v,i)=>v==null?null:[X(i), pt+h*(1-Math.min(v/m,1))]); });
+    this.series.forEach((s,si)=>{
+      const P=pts[si].filter(Boolean); if(P.length<2) return;
+      const path=()=>{ x.beginPath(); x.moveTo(P[0][0],P[0][1]); for(let i=1;i<P.length-1;i++){ const mx=(P[i][0]+P[i+1][0])/2, my=(P[i][1]+P[i+1][1])/2; x.quadraticCurveTo(P[i][0],P[i][1],mx,my); } x.lineTo(P[P.length-1][0],P[P.length-1][1]); };
+      if(s.fill!==false){ path(); x.lineTo(P[P.length-1][0],pt+h); x.lineTo(P[0][0],pt+h); x.closePath();
+        const g=x.createLinearGradient(0,pt,0,pt+h); g.addColorStop(0,hexA(s.color,sp?.35:.3)); g.addColorStop(1,hexA(s.color,0)); x.fillStyle=g; x.fill(); }
+      path(); x.strokeStyle=s.color; x.lineWidth=sp?1.6:2; x.lineJoin='round'; x.lineCap='round'; if(s.dash) x.setLineDash(s.dash);
+      x.shadowColor=hexA(s.color,.5); x.shadowBlur=sp?0:8; x.stroke(); x.shadowBlur=0; x.setLineDash([]);
+      if(!sp){ const [lx,ly]=P[P.length-1]; x.fillStyle=s.color; x.beginPath(); x.arc(lx,ly,3.2,0,7); x.fill(); x.fillStyle=hexA(s.color,.25); x.beginPath(); x.arc(lx,ly,7,0,7); x.fill(); }
+    });
+    if(this.hover && len){
+      let idx=Math.round((this.hover.x-pl)/w*(n-1))-(n-len); idx=Math.max(0,Math.min(len-1,idx)); const hx=X(idx);
+      x.strokeStyle=`rgba(${FG},.18)`; x.beginPath(); x.moveTo(hx+.5,pt); x.lineTo(hx+.5,pt+h); x.stroke();
+      const rows=this.series.map((s,si)=>{ const p=pts[si][idx]; if(p){ x.fillStyle=V('--bg'); x.beginPath(); x.arc(p[0],p[1],5,0,7); x.fill(); x.strokeStyle=s.color; x.lineWidth=2; x.stroke(); }
+        const v=src[si][idx]; return `<div class="r"><i style="background:${s.color}"></i>${esc(s.label)}<b class="num">${v==null?'—':(s.fmt||fmt)(v)}</b></div>`; }).join('');
+      const ago=Math.round((len-1-idx)*S.interval/1000);
+      const tip=$('tip'); tip.innerHTML=`<div class="tt">${ago?ago+' s temu':'teraz'}</div>`+rows; tip.style.display='block';
+      const r=this.cv.getBoundingClientRect(), tw=tip.offsetWidth; let tx=r.left+hx+14; if(tx+tw>innerWidth-8) tx=r.left+hx-tw-14;
+      tip.style.left=tx+'px'; tip.style.top=(r.top+this.hover.y-20)+'px';
+    }
+  }
+}
+function nice(v){ if(v<=0) return 1; const e=Math.pow(10,Math.floor(Math.log10(v))), f=v/e; return (f<=1?1:f<=1.5?1.5:f<=2?2:f<=2.5?2.5:f<=3?3:f<=4?4:f<=5?5:f<=6?6:f<=8?8:10)*e; }
+function winLabel(n){ const s=Math.round(n*S.interval/1000); return s>=60? '−'+(s/60).toFixed(s%60?1:0).replace('.',',')+' min' : '−'+s+' s'; }
+const rateFmt = v => fmtB(v,0)+'/s';
+function legend(el, items){ $(el).innerHTML = items.map(([c,l,id])=>`<span><i style="background:${c}"></i>${l}<b class="num" id="${id}">—</b></span>`).join(''); }
+
+/* ================= build static widgets ================= */
+const G = {
+  cpu: makeGauge($('gCpu'),COL.cpu,COL.cpu2,'CPU'), gpu: makeGauge($('gGpu'),COL.gpu,COL.gpu2,'GPU'),
+  ram: makeGauge($('gRam'),COL.ram,COL.ram2,'RAM'), vram: makeGauge($('gVram'),COL.temp,COL.temp2,'VRAM'),
+  gUtil: makeGauge($('ggUtil'),COL.gpu,COL.gpu2,'użycie'), gTemp: makeGauge($('ggTemp'),COL.temp,COL.temp2,'°C'),
+  gPow: makeGauge($('ggPow'),COL.pow,COL.ram,'wat'), gVram: makeGauge($('ggVram'),COL.temp,COL.temp2,'zajęte'),
+  score: makeGauge($('advRing'),COL.ok,COL.gpu2,null,150,12), mscore: makeGauge($('ovScore'),COL.ok,COL.gpu2,null,38,5),
+};
+$('advRing').insertAdjacentHTML('beforeend','<div class="v"><b class="num" id="advScore">—</b><span>kondycja</span></div>');
+$('ovScore').insertAdjacentHTML('beforeend','<b class="num" id="ovScoreN">—</b>');
+new Chart($('sCpu'),[{key:'cpu',color:COL.cpu}],{spark:1,max:100});
+new Chart($('sGpu'),[{key:'gpu',color:COL.gpu}],{spark:1,max:100});
+new Chart($('sRam'),[{key:'ram',color:COL.ram}],{spark:1,max:100});
+new Chart($('sVram'),[{key:'vrampct',color:COL.temp}],{spark:1,max:100});
+new Chart($('cOvLoad'),[{key:'ram',color:COL.ram,label:'RAM'},{key:'gpu',color:COL.gpu,label:'GPU',fill:false},{key:'cpu',color:COL.cpu,label:'CPU'}],{max:100});
+legend('lgOvLoad',[[COL.cpu,'CPU','lo1'],[COL.gpu,'GPU','lo2'],[COL.ram,'RAM','lo3']]);
+new Chart($('cOvNet'),[{key:'down',color:COL.down,label:'Pobieranie'},{key:'up',color:COL.up,label:'Wysyłanie'}],{fmt:rateFmt,min:1024});
+legend('lgOvNet',[[COL.down,'Pobieranie','ln1'],[COL.up,'Wysyłanie','ln2']]);
+new Chart($('cCpu'),[{key:'cpu',color:COL.cpu,label:'Użycie',fmt:pct},{key:'freq',color:COL.cpu2,label:'Taktowanie',axis2:1,fill:false,dash:[5,4],fmt:v=>(v/1000).toFixed(2)+' GHz'}],{max:100,axis2:1,fmt2:v=>(v/1000).toFixed(1)+' GHz',thr:()=>S.thr_cpu});
+legend('lgCpu',[[COL.cpu,'Użycie','lc1'],[COL.cpu2,'Taktowanie','lc2']]);
+new Chart($('cFreq'),[{key:'freq',color:COL.cpu2,label:'Taktowanie'}],{fmt:v=>(v/1000).toFixed(1)+' GHz'});
+new Chart($('cGpu'),[{key:'gpu',color:COL.gpu,label:'Obciążenie',fmt:pct},{key:'gtemp',color:COL.temp,label:'Temperatura',fill:false,fmt:v=>Math.round(v)+' °C'},{key:'gpowpct',color:COL.pow,label:'Moc (% limitu)',fill:false,dash:[5,4],fmt:pct}],{max:100,fmt:v=>Math.round(v)+'',thr:()=>S.thr_gtemp});
+legend('lgGpu',[[COL.gpu,'Obciążenie','lg1'],[COL.temp,'Temperatura','lg2'],[COL.pow,'Moc','lg3']]);
+new Chart($('cClk'),[{key:'gclk',color:COL.gpu2,label:'Rdzeń'},{key:'gmclk',color:COL.cpu2,label:'Pamięć',fill:false}],{fmt:v=>Math.round(v)+' MHz'});
+legend('lgClk',[[COL.gpu2,'Rdzeń','lk1'],[COL.cpu2,'Pamięć','lk2']]);
+new Chart($('cVram'),[{key:'vram',color:COL.temp,label:'VRAM'}],{fmt:v=>fmtB(v,1)});
+legend('lgVram',[[COL.temp,'Zajęte','lv1']]);
+new Chart($('cMem'),[{key:'ram',color:COL.ram,label:'RAM'},{key:'swap',color:COL.temp,label:'Plik wymiany',fill:false,dash:[5,4]}],{max:100,thr:()=>S.thr_ram});
+legend('lgMem',[[COL.ram,'RAM','lm1'],[COL.temp,'Plik wymiany','lm2']]);
+new Chart($('cNet'),[{key:'down',color:COL.down,label:'Pobieranie'},{key:'up',color:COL.up,label:'Wysyłanie'}],{fmt:rateFmt,min:1024});
+legend('lgNet',[[COL.down,'Pobieranie','lnn1'],[COL.up,'Wysyłanie','lnn2']]);
+new Chart($('cDisk'),[{key:'rd',color:COL.rd,label:'Odczyt'},{key:'wr',color:COL.wr,label:'Zapis'}],{fmt:rateFmt,min:1024});
+legend('lgDisk',[[COL.rd,'Odczyt','ld1'],[COL.wr,'Zapis','ld2']]);
+
+let coreCharts=[];
+function buildCores(n){
+  $('cores').innerHTML = Array.from({length:n},(_,i)=>`<div class="core"><div class="r"><span>Wątek ${i}</span><b class="num" id="cv${i}">—</b></div><canvas id="cc${i}"></canvas></div>`).join('');
+  $('heat').innerHTML = Array.from({length:n},(_,i)=>`<div id="hm${i}" class="num">—</div>`).join('');
+  coreCharts.forEach(c=>CHARTS.splice(CHARTS.indexOf(c),1));
+  coreCharts = Array.from({length:n},(_,i)=>new Chart($('cc'+i),[{data:()=>H.cores[i]||[],color:COL.cpu}],{spark:1,max:100}));
+}
+$('swAccent').innerHTML = Object.entries(ACCENTS).map(([k,[a,b]])=>`<button data-k="${k}" style="--a:${a};--b:${b}" title="${k}"></button>`).join('');
+
+/* ================= ADVISOR ================= */
+const CATS = {sec:'Bezpieczeństwo', perf:'Wydajność', mem:'Pamięć', disk:'Miejsce na dysku', temp:'Temperatury', sys:'System'};
+const SEV = {bad:{c:'var(--bad)',l:'Pilne',w:18}, warn:{c:'var(--warn)',l:'Zalecane',w:8}, info:{c:'var(--info)',l:'Wskazówka',w:3}};
+const BROWSERS = ['chrome','brave','msedge','firefox','opera','vivaldi','arc'];
+function analyze(d, I){
+  const issues=[], ok=[]; const g=d.gpus&&d.gpus[0];
+  const add=(o)=>issues.push(o), pass=(t,s)=>ok.push({t,s});
+  const topMem=(d.procs?.by_mem||[]).slice(0,4).map(p=>[p.name.replace(/\.exe$/i,''),fmtB(p.mem)]);
+  const topCpu=(d.procs?.by_cpu||[]).slice(0,4).filter(p=>p.cpu>0.5).map(p=>[p.name.replace(/\.exe$/i,''),pct(p.cpu)]);
+  // RAM
+  const ram=d.mem.percent;
+  if(ram>=Math.max(S.thr_ram,93)) add({id:'ram',cat:'mem',sev:'bad',icon:'mem',title:'Kończy się pamięć RAM',metric:pct(ram),ml:'zajęte',desc:`Zostało tylko ${fmtB(d.mem.available)} wolnej pamięci. Windows zaczyna przenosić dane na dysk, co mocno spowalnia komputer. Zamknij programy, których nie używasz — najwięcej zajmują:`,tags:topMem,acts:[['Menedżer zadań','taskmgr']]});
+  else if(ram>=S.thr_ram) add({id:'ram',cat:'mem',sev:'warn',icon:'mem',title:'Wysokie zużycie pamięci RAM',metric:pct(ram),ml:'zajęte',desc:`W użyciu jest ${fmtB(d.mem.used)} z ${fmtB(d.mem.total,0)}. Przy dalszym wzroście komputer może zwolnić. Najwięcej pamięci zajmują:`,tags:topMem,acts:[['Menedżer zadań','taskmgr']]});
+  else pass('Pamięć RAM', `${pct(ram)} zajęte, ${fmtB(d.mem.available)} wolne`);
+  // browsers
+  const br=(d.procs?.by_mem||[]).filter(p=>BROWSERS.some(b=>p.name.toLowerCase().startsWith(b)));
+  const brBig=br.find(p=>p.mem>2.5*1073741824);
+  if(brBig) add({id:'browser',cat:'mem',sev:'info',icon:'globe',title:`Przeglądarka zajmuje ${fmtB(brBig.mem)}`,metric:brBig.count,ml:plural(brBig.count,'proces','procesy','procesów'),desc:`${brBig.name.replace(/\.exe$/i,'')} działa w ${brBig.count} procesach. Każda karta i rozszerzenie to osobny proces — zamknięcie nieużywanych kart lub włączenie usypiania kart szybko zwolni pamięć.`,acts:[]});
+  // swap
+  if(d.swap.total>0 && d.swap.percent>=60 && ram>=75) add({id:'swap',cat:'mem',sev:'info',icon:'swap',title:'Intensywnie używany plik wymiany',metric:pct(d.swap.percent),ml:'pliku wymiany',desc:'Część pamięci trafia na dysk. Jeśli to się powtarza, rozważ zamknięcie ciężkich aplikacji w tle lub rozbudowę RAM.',acts:[['Pamięć wirtualna','perf']]});
+  // CPU sustained
+  const cpu30=avgLast('cpu',30);
+  if(cpu30!=null && H.cpu.length>=Math.min(20,30000/S.interval)){
+    if(cpu30>=S.thr_cpu) add({id:'cpu',cat:'perf',sev:cpu30>=95?'bad':'warn',icon:'cpu',title:'Procesor jest stale obciążony',metric:pct(cpu30),ml:'średnio 30 s',desc:'Wysokie obciążenie od dłuższego czasu powoduje spadki płynności. Sprawdź, co pracuje w tle — najbardziej obciążają:',tags:topCpu,acts:[['Menedżer zadań','taskmgr'],['Monitor zasobów','resmon']]});
+    else pass('Obciążenie procesora', `średnio ${pct(cpu30)} przez ostatnie 30 s`);
+  }
+  // GPU
+  if(g){
+    if(g.temp>=Math.max(S.thr_gtemp+7,87)) add({id:'gtemp',cat:'temp',sev:'bad',icon:'temp',title:'Karta graficzna jest bardzo gorąca',metric:g.temp+' °C',ml:'temperatura',desc:'Przy takiej temperaturze karta obniża taktowanie (throttling), a podzespoły szybciej się zużywają. Sprawdź przepływ powietrza w obudowie, wyczyść kurz z wentylatorów i rozważ łagodniejszą krzywą w MSI Afterburner.',acts:[]});
+    else if(g.temp>=S.thr_gtemp) add({id:'gtemp',cat:'temp',sev:'warn',icon:'temp',title:'Wysoka temperatura karty graficznej',metric:g.temp+' °C',ml:'temperatura',desc:`Karta przekroczyła Twój próg ${S.thr_gtemp} °C. Pod obciążeniem w grach to bywa normalne, ale warto zadbać o chłodzenie i czystość obudowy.`,acts:[]});
+    else if(g.temp!=null) pass('Temperatura karty graficznej', `${g.temp} °C (próg ${S.thr_gtemp} °C)`);
+    if(g.fan===0 && g.temp>=65) add({id:'fan',cat:'temp',sev:'info',icon:'fan',title:'Wentylatory karty stoją przy wyższej temperaturze',metric:'0%',ml:'wentylator',desc:'Wiele kart wyłącza wentylatory poniżej pewnej temperatury (tryb pasywny). Jeśli temperatura dalej rośnie, a wentylatory się nie kręcą — sprawdź krzywą wentylatorów.',acts:[]});
+    const vp=g.mem_used/g.mem_total*100;
+    if(vp>=92) add({id:'vram',cat:'perf',sev:'warn',icon:'gpu',title:'Prawie pełna pamięć karty graficznej',metric:pct(vp),ml:'VRAM',desc:`Zajęte ${fmtB(g.mem_used*1048576)} z ${fmtB(g.mem_total*1048576,0)}. W grach może to powodować przycięcia — obniż jakość tekstur albo zamknij inne programy korzystające z GPU (przeglądarka, nagrywanie).`,acts:[['Ustawienia grafiki','graphics']]});
+    else pass('Pamięć VRAM', `${pct(vp)} zajęte`);
+  }
+  // disks
+  let diskOk=true;
+  d.disk.parts.forEach(p=>{
+    if(p.percent>=Math.max(S.thr_disk,95)){ diskOk=false; add({id:'disk_'+p.mount,cat:'disk',sev:'bad',icon:'disk',title:`Dysk ${p.mount} jest prawie pełny`,metric:pct(p.percent),ml:'zajęte',desc:`Zostało tylko ${fmtB(p.free)}. Brak miejsca spowalnia system i może blokować aktualizacje. Zacznij od Oczyszczania dysku i funkcji Czujnik pamięci.`,acts:[['Oczyszczanie dysku','cleanmgr'],['Ustawienia magazynu','storage']]}); }
+    else if(p.percent>=S.thr_disk){ diskOk=false; add({id:'disk_'+p.mount,cat:'disk',sev:'warn',icon:'disk',title:`Mało miejsca na dysku ${p.mount}`,metric:pct(p.percent),ml:'zajęte',desc:`Wolne ${fmtB(p.free)} z ${fmtB(p.total,0)}. Windows najlepiej działa, gdy ma co najmniej 10–15% wolnego miejsca.`,acts:[['Oczyszczanie dysku','cleanmgr'],['Ustawienia magazynu','storage']]}); }
+  });
+  if(diskOk) pass('Miejsce na dyskach', d.disk.parts.map(p=>`${p.mount} ${fmtB(p.free)} wolne`).join(', '));
+  // insights
+  if(I && I.ready){
+    if(I.temp && I.temp.size>5*1073741824) add({id:'temp_files',cat:'disk',sev:'warn',icon:'trash',title:'Dużo plików tymczasowych',metric:fmtB(I.temp.size),ml:I.temp.files+' plików',desc:'Folder TEMP to pozostałości po instalatorach i programach. Bezpiecznie wyczyścisz go Oczyszczaniem dysku lub funkcją Czujnik pamięci.',acts:[['Oczyszczanie dysku','cleanmgr'],['Czujnik pamięci','storage'],['Otwórz folder','temp']]});
+    else if(I.temp && I.temp.size>1073741824) add({id:'temp_files',cat:'disk',sev:'info',icon:'trash',title:'Pliki tymczasowe do usunięcia',metric:fmtB(I.temp.size),ml:I.temp.files+' plików',desc:'Możesz odzyskać trochę miejsca, czyszcząc pliki tymczasowe.',acts:[['Oczyszczanie dysku','cleanmgr'],['Otwórz folder','temp']]});
+    else if(I.temp) pass('Pliki tymczasowe', fmtB(I.temp.size));
+    if(I.recycle && I.recycle.size>1073741824) add({id:'recycle',cat:'disk',sev:'info',icon:'trash',title:'Kosz zajmuje sporo miejsca',metric:fmtB(I.recycle.size),ml:I.recycle.items+' elementów',desc:'Pliki w koszu nadal zajmują miejsce na dysku. Przejrzyj je i opróżnij kosz, jeśli nie są potrzebne.',acts:[['Otwórz kosz','recycle']]});
+    else if(I.recycle) pass('Kosz', `${fmtB(I.recycle.size)} · ${I.recycle.items} elem.`);
+    if(I.downloads && I.downloads.size>10*1073741824) add({id:'downloads',cat:'disk',sev:'info',icon:'folder',title:'Folder Pobrane jest duży',metric:fmtB(I.downloads.size),ml:I.downloads.files+' plików',desc:'Instalatory i stare archiwa często zostają w Pobranych na zawsze. Posortuj folder po rozmiarze i usuń to, czego już nie potrzebujesz.',acts:[['Otwórz Pobrane','downloads']]});
+    else if(I.downloads) pass('Folder Pobrane', fmtB(I.downloads.size));
+    const st=(I.startup||[]).filter(x=>x.enabled);
+    if(st.length>=12) add({id:'startup',cat:'perf',sev:'warn',icon:'rocket',title:'Dużo programów uruchamia się z Windows',metric:st.length,ml:'w autostarcie',desc:'Każdy z nich wydłuża start komputera i zajmuje pamięć w tle. Wyłącz te, których nie potrzebujesz od razu po zalogowaniu:',tags:st.slice(0,10).map(x=>[x.name,'']),acts:[['Aplikacje autostartu','startup']]});
+    else if(st.length>=7) add({id:'startup',cat:'perf',sev:'info',icon:'rocket',title:'Sprawdź programy w autostarcie',metric:st.length,ml:'w autostarcie',desc:'Kilka programów startuje razem z Windows. Jeśli któregoś nie używasz od razu po włączeniu komputera, wyłącz go w autostarcie:',tags:st.slice(0,10).map(x=>[x.name,'']),acts:[['Aplikacje autostartu','startup']]});
+    else pass('Autostart', `${st.length} ${plural(st.length,'program','programy','programów')}`);
+    const pp=(I.power_plan||'').toLowerCase();
+    if(/oszcz|saver/.test(pp) && !d.battery) add({id:'power',cat:'perf',sev:'warn',icon:'power',title:'Włączony plan oszczędzania energii',metric:'',desc:`Aktywny plan „${I.power_plan}” ogranicza wydajność procesora. Na komputerze stacjonarnym lepiej wybrać plan Zrównoważony lub Wysoka wydajność.`,acts:[['Opcje zasilania','powerplan']]});
+    else if(I.power_plan) pass('Plan zasilania', I.power_plan);
+    if(I.driver) pass('Sterownik NVIDIA', 'wersja '+I.driver);
+  }
+  // bezpieczeństwo
+  const sec=I&&I.security;
+  if(sec){
+    const av=(sec.av||[]), avOn=av.filter(a=>a.enabled);
+    if(!av.length && !sec.mp) {}
+    else if(!avOn.length) add({id:'av',cat:'sec',sev:'bad',icon:'shield',title:'Brak aktywnej ochrony antywirusowej',metric:'',desc:'Żaden program antywirusowy nie jest włączony. Komputer jest narażony na złośliwe oprogramowanie — włącz ochronę w Zabezpieczeniach Windows.',acts:[['Zabezpieczenia Windows','defender']]});
+    else if(avOn.some(a=>!a.uptodate)) add({id:'av_upd',cat:'sec',sev:'warn',icon:'shield',title:'Antywirus ma nieaktualne definicje',metric:'',desc:`${avOn.map(a=>a.name).join(', ')} zgłasza przestarzałe bazy wirusów. Uruchom aktualizację, aby rozpoznawał najnowsze zagrożenia.`,acts:[['Zabezpieczenia Windows','defender'],['Windows Update','update']]});
+    else pass('Ochrona antywirusowa', avOn.map(a=>a.name).join(', ')+' — aktywna');
+    const mp=sec.mp;
+    if(mp && /normal/i.test(mp.mode||'') && avOn.some(a=>/defender/i.test(a.name))){
+      if(mp.rt===false) add({id:'rt',cat:'sec',sev:'bad',icon:'shield',title:'Ochrona w czasie rzeczywistym jest wyłączona',metric:'',desc:'Microsoft Defender nie skanuje plików na bieżąco. Włącz ochronę w czasie rzeczywistym.',acts:[['Zabezpieczenia Windows','defender']]});
+      else pass('Ochrona w czasie rzeczywistym','włączona');
+      if(mp.sig>=3) add({id:'sig',cat:'sec',sev:'warn',icon:'update',title:'Definicje wirusów mają '+mp.sig+' dni',metric:mp.sig+' d',ml:'wiek definicji',desc:'Microsoft Defender dawno nie pobierał nowych definicji. Sprawdź Windows Update.',acts:[['Windows Update','update']]});
+      else pass('Definicje wirusów', mp.sig===0?'zaktualizowane dziś':`${mp.sig} ${plural(mp.sig,'dzień','dni','dni')} temu`);
+      if(mp.quick!=null && mp.quick<4000 && mp.quick>14) add({id:'scan',cat:'sec',sev:'info',icon:'shield',title:'Dawno nie było skanowania',metric:mp.quick+' d',ml:'od szybkiego skanu',desc:'Szybkie skanowanie trwa kilka minut i może wykryć zagrożenia, które ominęły ochronę na bieżąco.',acts:[['Zabezpieczenia Windows','defender']]});
+      if(mp.tamper===false) add({id:'tamper',cat:'sec',sev:'info',icon:'key',title:'Ochrona przed naruszeniami jest wyłączona',metric:'',desc:'Ta funkcja nie pozwala złośliwym programom wyłączyć antywirusa. Zalecamy ją włączyć (Ochrona przed wirusami i zagrożeniami → Zarządzaj ustawieniami).',acts:[['Zabezpieczenia Windows','defender']]});
+      else if(mp.tamper) pass('Ochrona przed naruszeniami','włączona');
+    }
+    const fw=sec.firewall||{}, off=Object.entries(fw).filter(([,v])=>!v).map(([k])=>k);
+    if(off.length) add({id:'fw',cat:'sec',sev:off.includes('Publiczny')?'bad':'warn',icon:'wall',title:'Zapora sieciowa jest wyłączona',metric:'',desc:`Wyłączone profile: ${off.join(', ')}. Bez zapory programy z sieci mogą łączyć się z Twoim komputerem. (Jeśli używasz innej zapory, możesz to zignorować).`,acts:[['Zapora i sieć','firewall']]});
+    else if(Object.keys(fw).length) pass('Zapora sieciowa','włączona we wszystkich profilach');
+    if(sec.uac===0) add({id:'uac',cat:'sec',sev:'bad',icon:'key',title:'Kontrola konta użytkownika (UAC) jest wyłączona',metric:'',desc:'Programy mogą wprowadzać zmiany w systemie bez Twojej zgody. Przywróć domyślny poziom UAC.',acts:[['Ustawienia UAC','uac']]});
+    else if(sec.uac) pass('Kontrola konta użytkownika','włączona');
+    if(sec.secureboot===false) add({id:'sb',cat:'sec',sev:'info',icon:'key',title:'Secure Boot jest wyłączony',metric:'',desc:'Bezpieczny rozruch chroni przed złośliwym oprogramowaniem ładowanym przed Windows. Można go włączyć w ustawieniach BIOS/UEFI płyty głównej.',acts:[]});
+    else if(sec.secureboot) pass('Secure Boot','włączony');
+    if(sec.rdp) add({id:'rdp',cat:'sec',sev:'info',icon:'remote',title:'Pulpit zdalny jest włączony',metric:'',desc:'Jeśli nie łączysz się zdalnie z tym komputerem, wyłącz Pulpit zdalny — to częsty cel ataków.',acts:[['Pulpit zdalny','rdp']]});
+    else if(sec.rdp===false) pass('Pulpit zdalny','wyłączony');
+    if(sec.reboot_pending) add({id:'reboot',cat:'sec',sev:'warn',icon:'update',title:'Aktualizacje czekają na restart',metric:'',desc:'Część poprawek bezpieczeństwa zacznie działać dopiero po ponownym uruchomieniu komputera.',acts:[['Windows Update','update']]});
+    if(sec.wu && sec.wu.days>45) add({id:'wu',cat:'sec',sev:'warn',icon:'update',title:'Dawno nie instalowano aktualizacji Windows',metric:sec.wu.days+' d',ml:'od ostatniej',desc:'Aktualizacje zawierają łatki bezpieczeństwa. Sprawdź Windows Update.',acts:[['Windows Update','update']]});
+    else if(sec.wu) pass('Aktualizacje Windows', `ostatnia ${sec.wu.days===0?'dziś':sec.wu.days+' '+plural(sec.wu.days,'dzień','dni','dni')+' temu'}`);
+  }
+  // stan dysków (SMART)
+  ((I&&I.disks&&I.disks.disks)||[]).forEach((k,ix)=>{
+    const nm=k.name||('Dysk '+(ix+1)), id='dh_'+ix, errs=(k.rerr||0)+(k.werr||0);
+    if(/unhealthy/i.test(k.health)) add({id,cat:'disk',sev:'bad',icon:'disk',title:`Dysk ${nm} zgłasza awarię`,metric:'',desc:'System oznaczył dysk jako uszkodzony. Jak najszybciej zrób kopię ważnych plików na inny nośnik i rozważ wymianę dysku.',acts:[['Zarządzanie dyskami','storage']]});
+    else if(/warning/i.test(k.health)) add({id,cat:'disk',sev:'warn',icon:'disk',title:`Dysk ${nm} zgłasza ostrzeżenie`,metric:'',desc:'Dysk sygnalizuje problem (np. kończącą się rezerwę komórek). Zrób kopię zapasową ważnych danych i obserwuj jego stan.',acts:[['Ustawienia magazynu','storage']]});
+    else if(k.wear!=null && k.wear>=90) add({id,cat:'disk',sev:'bad',icon:'disk',title:`SSD ${nm} jest prawie zużyty`,metric:k.wear+'%',ml:'zużycia',desc:'Dysk wykorzystał niemal całą deklarowaną wytrzymałość zapisu. Zaplanuj wymianę i trzymaj kopię zapasową.',acts:[]});
+    else if(k.wear!=null && k.wear>=75) add({id,cat:'disk',sev:'warn',icon:'disk',title:`SSD ${nm} jest mocno zużyty`,metric:k.wear+'%',ml:'zużycia',desc:'Dysk zużył większość deklarowanej wytrzymałości. Działa poprawnie, ale warto mieć kopię zapasową.',acts:[]});
+    else if(errs>0) add({id,cat:'disk',sev:'warn',icon:'disk',title:`Błędy odczytu/zapisu na ${nm}`,metric:errs,ml:'błędów',desc:'Dysk zgłosił nienaprawialne błędy. Pojedyncze mogą być przypadkowe, ale ich przyrost to sygnał do zrobienia kopii zapasowej.',acts:[]});
+    else if(k.temp!=null && k.temp>=70) add({id,cat:'temp',sev:'warn',icon:'temp',title:`Dysk ${nm} jest gorący`,metric:k.temp+' °C',ml:'temperatura',desc:'Dyski NVMe zwalniają przy wysokiej temperaturze. Pomaga radiator na dysk lub lepszy przepływ powietrza.',acts:[]});
+    else pass('Stan dysku '+nm, (/healthy/i.test(k.health)?'zdrowy':k.health||'brak danych')+(k.temp!=null?` · ${k.temp} °C`:'')+(k.wear!=null?` · zużycie ${k.wear}%`:''));
+  });
+  // temperatura procesora
+  const ct=cpuT(d);
+  if(ct!=null){
+    const c30=avgLast('cpu',30);
+    if(ct>=S.thr_ctemp) add({id:'ctemp',cat:'temp',sev:ct>=Math.max(S.thr_ctemp+5,97)?'bad':'warn',icon:'temp',title:'Wysoka temperatura procesora',metric:Math.round(ct)+' °C',ml:'temperatura',desc:`Procesor przekroczył Twój próg ${S.thr_ctemp} °C. Nowe procesory (np. Ryzen 7000) pod pełnym obciążeniem celowo pracują blisko 95 °C, ale stała wysoka temperatura obniża taktowanie. Sprawdź chłodzenie i pastę termoprzewodzącą.`,acts:[]});
+    else if(ct>=80 && c30!=null && c30<15) add({id:'ctemp_idle',cat:'temp',sev:'warn',icon:'temp',title:'Procesor jest gorący bez obciążenia',metric:Math.round(ct)+' °C',ml:'przy '+pct(c30),desc:'Tak wysoka temperatura przy niemal bezczynnym procesorze zwykle oznacza problem z chłodzeniem: zakurzony radiator, źle dociśnięty cooler lub zaschniętą pastę.',acts:[]});
+    else pass('Temperatura procesora', `${Math.round(ct)} °C (próg ${S.thr_ctemp} °C)`);
+  }
+  // uptime
+  const days=d.uptime/86400;
+  if(days>=14) add({id:'uptime',cat:'sys',sev:'warn',icon:'clock',title:'Komputer nie był restartowany od '+Math.floor(days)+' dni',metric:Math.floor(days)+' d',ml:'bez restartu',desc:'Długa praca bez restartu sprzyja wyciekom pamięci i odkłada instalację aktualizacji. Zrestartuj komputer, gdy będzie Ci wygodnie.',acts:[['Windows Update','update']]});
+  else if(days>=7) add({id:'uptime',cat:'sys',sev:'info',icon:'clock',title:'Czas na restart',metric:Math.floor(days)+' d',ml:'bez restartu',desc:'Komputer działa od ponad tygodnia. Restart odświeży pamięć i dokończy oczekujące aktualizacje.',acts:[['Windows Update','update']]});
+  else pass('Czas pracy', fmtDur(d.uptime));
+  // dismissed
+  const now=Date.now()/1000, dis=S.dismissed||{};
+  const visible=issues.filter(x=>!(dis[x.id]&&dis[x.id]>now)), hidden=issues.length-visible.length;
+  const order={bad:0,warn:1,info:2}; visible.sort((a,b)=>order[a.sev]-order[b.sev]);
+  let score=100; visible.forEach(x=>score-=SEV[x.sev].w); score=Math.max(0,Math.min(100,score));
+  return {issues:visible, ok, hidden, score};
+}
+let ADV={issues:[],ok:[],hidden:0,score:null};
+function grade(s){ return s>=90?['Świetna forma','Twój komputer działa bardzo dobrze. Nie ma nic pilnego do zrobienia.']:s>=75?['Dobra kondycja','Jest kilka drobiazgów, które warto przejrzeć, ale nic krytycznego.']:s>=50?['Wymaga uwagi','Kilka rzeczy wpływa na wydajność lub stabilność. Zacznij od najważniejszych.']:['Potrzebna interwencja','Są problemy, które mogą realnie spowalniać komputer. Zajmij się nimi jak najszybciej.']; }
+const scoreColor = s => s>=90?[COL.ok,COL.gpu2]:s>=75?['#a3e635',COL.ok]:s>=50?[COL.warn,COL.temp2]:[COL.bad,'#fb7185'];
+function updateAdvice(d){
+  ADV=analyze(d,S.ins);
+  const n=ADV.issues.filter(x=>x.sev!=='info').length, b=$('advBadge');
+  const worst=ADV.issues[0]?.sev;
+  b.className='badge '+(ADV.issues.length? (worst==='bad'?'bad':worst==='warn'?'warn':'') : 'zero'); b.textContent=ADV.issues.length? ADV.issues.length : '✓';
+  const [c]=scoreColor(ADV.score);
+  G.mscore.set(ADV.score,'','',c); setText('ovScoreN',ADV.score); const [gt]=grade(ADV.score); setText('ovGrade',gt);
+  setText('ovAdv', ADV.issues.length? `${ADV.issues.length} ${plural(ADV.issues.length,'zalecenie','zalecenia','zaleceń')} →` : 'Brak zaleceń →');
+}
+function renderAdvice(){
+  const s=ADV.score; const [t,txt]=grade(s), [c]=scoreColor(s);
+  G.score.set(s,'','',c); setText('advScore',s); $('advScore').style.color=c; setText('advTitle',t); setText('advText',txt);
+  const cnt={bad:0,warn:0,info:0}; ADV.issues.forEach(x=>cnt[x.sev]++);
+  $('advCounts').innerHTML=[['bad','pilne'],['warn','zalecane'],['info','wskazówki']].map(([k,l])=>`<div class="cnt"><i style="background:${SEV[k].c}"></i><b>${cnt[k]}</b> ${l}</div>`).join('')+`<div class="cnt"><i style="background:var(--ok)"></i><b>${ADV.ok.length}</b> w porządku</div>`;
+  const rb=$('bRestore'); rb.style.display=ADV.hidden?'':'none'; rb.textContent=`Pokaż ukryte (${ADV.hidden})`;
+  const cats={all:ADV.issues.length}; ADV.issues.forEach(x=>cats[x.cat]=(cats[x.cat]||0)+1);
+  if(S.advFilter!=='all' && !cats[S.advFilter]) S.advFilter='all';
+  $('advChips').innerHTML=[['all','Wszystkie'],...Object.entries(CATS)].filter(([k])=>k==='all'||cats[k]).map(([k,l])=>`<button class="chip${S.advFilter===k?' on':''}" data-f="${k}">${l}<small>${cats[k]||0}</small></button>`).join('');
+  const list=ADV.issues.filter(x=>S.advFilter==='all'||x.cat===S.advFilter);
+  const sig=JSON.stringify(list.map(x=>[x.id,x.sev,x.metric,x.title,(x.tags||[]).join()]));
+  if($('advList').dataset.sig!==sig){
+    $('advList').dataset.sig=sig;
+    $('advList').innerHTML = list.length? list.map((x,i)=>`<div class="card rec" style="--sev:${SEV[x.sev].c};animation-delay:${i*40}ms">
+      <div class="ic">${svg(x.icon)}</div>
+      <div class="body"><div class="tt"><b>${esc(x.title)}</b><span class="sevtag">${SEV[x.sev].l}</span><span class="cattag">${CATS[x.cat]}</span></div>
+        <p>${esc(x.desc)}</p>
+        ${x.tags&&x.tags.length?`<div class="tags">${x.tags.map(([a,b])=>`<span class="tag">${esc(a)}${b?`<em>${esc(b)}</em>`:''}</span>`).join('')}</div>`:''}
+        <div class="acts">${(x.acts||[]).map(([l,k])=>`<button class="btn" data-tool="${k}">${esc(l)} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 17L17 7M8 7h9v9"/></svg></button>`).join('')}
+          <button class="btn ghost" data-dismiss="${esc(x.id)}">Ukryj na 24 h</button></div></div>
+      ${x.metric!==''?`<div class="metric num">${esc(x.metric)}<small>${esc(x.ml||'')}</small></div>`:''}</div>`).join('')
+    : `<div class="card allgood">${svg('check',2.4)}<b>${ADV.issues.length?'Brak zaleceń w tej kategorii':'Wszystko w porządku!'}</b><span>${S.ins&&S.ins.ready?'Komputer przeszedł wszystkie testy.':'Trwa przegląd systemu…'}</span></div>`;
+  }
+  setText('okCount',ADV.ok.length+' '+plural(ADV.ok.length,'test','testy','testów'));
+  $('okList').innerHTML=ADV.ok.map(o=>`<div class="okit">${svg('check',2.6)}<div><b>${esc(o.t)}</b><span>${esc(o.s)}</span></div></div>`).join('');
+}
+
+/* ================= ALERTS / NOTIFICATIONS ================= */
+const lastAlert={};
+let audioCtx=null;
+function beep(){ try{ audioCtx=audioCtx||new AudioContext(); const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.type='sine'; o.frequency.value=880; g.gain.setValueAtTime(.0001,audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(.08,audioCtx.currentTime+.02); g.gain.exponentialRampToValueAtTime(.0001,audioCtx.currentTime+.35); o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+.4);}catch(e){} }
+function toast(title, text, sev='info', icon='bell', onclick=null, ms=7000){
+  const el=document.createElement('div'); el.className='toast'; el.style.setProperty('--sev',SEV[sev]?.c||'var(--accent)');
+  el.innerHTML=`<div class="ic">${svg(icon)}</div><div><b>${esc(title)}</b><span>${esc(text)}</span></div>`;
+  const close=()=>{ el.classList.add('out'); setTimeout(()=>el.remove(),300); };
+  el.onclick=()=>{ close(); onclick&&onclick(); };
+  $('toasts').appendChild(el); setTimeout(close,ms);
+  while($('toasts').children.length>3) $('toasts').firstChild.remove();
+}
+function checkAlerts(d){
+  if(!S.notify) return;
+  const g=d.gpus&&d.gpus[0], now=Date.now(), cpu30=avgLast('cpu',30), fire=[];
+  if(cpu30!=null && H.cpu.length>=20 && cpu30>=S.thr_cpu) fire.push(['cpu','Procesor mocno obciążony',`Średnio ${pct(cpu30)} przez ostatnie 30 s`,'warn','cpu']);
+  if(d.mem.percent>=S.thr_ram) fire.push(['ram','Dużo zajętej pamięci RAM',`${pct(d.mem.percent)} — wolne ${fmtB(d.mem.available)}`,'warn','mem']);
+  if(g && g.temp>=S.thr_gtemp) fire.push(['gtemp','Wysoka temperatura GPU',`${g.temp} °C (próg ${S.thr_gtemp} °C)`,'bad','temp']);
+  d.disk.parts.forEach(p=>{ if(p.percent>=S.thr_disk) fire.push(['disk'+p.mount,`Mało miejsca na ${p.mount}`,`Wolne ${fmtB(p.free)}`,'warn','disk']); });
+  fire.forEach(([k,t,s,sev,ic])=>{ if(lastAlert[k] && now-lastAlert[k]<5*60*1000) return; lastAlert[k]=now;
+    toast(t,s,sev,ic,()=>setView('advice')); if(S.sound) beep(); Bridge.call('flash'); });
+}
+
+/* ================= REPORT ================= */
+async function saveReport(){
+  const d=S.last; if(!d) return; const I=S.info, g=d.gpus[0], A=ADV, now=new Date();
+  const row=(a,b)=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`;
+  const sevc={bad:'#f43f5e',warn:'#f59e0b',info:'#3b82f6'};
+  const html=`<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Raport — ${esc(I.hostname)} — ${now.toLocaleDateString(I18N.locale)}</title>
+<style>body{font:14px/1.5 "Segoe UI",system-ui,sans-serif;max-width:860px;margin:40px auto;padding:0 24px;color:#1e2330;background:#f6f7fb}h1{margin:0;font-size:26px}h2{margin:32px 0 10px;font-size:15px;text-transform:uppercase;letter-spacing:1px;color:#5b6478}.sub{color:#6b7385}
+.card{background:#fff;border:1px solid #e4e7ef;border-radius:14px;padding:16px 20px;margin-bottom:10px}table{width:100%;border-collapse:collapse}td{padding:7px 4px;border-bottom:1px solid #eef0f5}td:first-child{color:#6b7385;width:42%}
+.score{display:flex;align-items:center;gap:20px}.score b{font-size:48px}.rec{border-left:4px solid var(--c)}.rec b{display:block}.tag{display:inline-block;background:#f0f2f7;border-radius:6px;padding:2px 8px;margin:4px 4px 0 0;font-size:12.5px}</style></head><body>
+<h1>Raport o komputerze ${esc(I.hostname)}</h1><div class="sub">${now.toLocaleString(I18N.locale)} · Monitor Systemu ${esc(S.version)}</div>
+<h2>Kondycja</h2><div class="card score"><b>${A.score}/100</b><div><strong>${grade(A.score)[0]}</strong><br><span class="sub">${A.issues.length} zaleceń · ${A.ok.length} testów zaliczonych</span></div></div>
+${A.issues.map(x=>`<div class="card rec" style="--c:${sevc[x.sev]}"><b>${esc(x.title)} ${x.metric!==''?'— '+esc(x.metric):''}</b>${esc(x.desc)}<div>${(x.tags||[]).map(([a,b])=>`<span class="tag">${esc(a)} ${esc(b)}</span>`).join('')}</div></div>`).join('')}
+<h2>Sprzęt i system</h2><div class="card"><table>${row('System',I.os)}${row('Procesor',`${I.cpu} (${I.cores} rdzeni / ${I.threads} wątków)`)}${row('Pamięć RAM',fmtB(d.mem.total,0))}${g?row('Karta graficzna',`${g.name} · ${fmtB(g.mem_total*1048576,0)} VRAM`):''}${S.ins?.driver?row('Sterownik NVIDIA',S.ins.driver):''}${row('Czas pracy',fmtDur(d.uptime))}${S.ins?.power_plan?row('Plan zasilania',S.ins.power_plan):''}</table></div>
+<h2>Bieżące parametry</h2><div class="card"><table>${row('Obciążenie CPU',pct(d.cpu.total))}${cpuT(d)!=null?row('Temperatura CPU',Math.round(cpuT(d))+' °C'):''}${row('Pamięć RAM',`${pct(d.mem.percent)} (${fmtB(d.mem.used)} z ${fmtB(d.mem.total,0)})`)}${g?row('GPU',[pct(g.util),g.temp!=null?g.temp+' °C':'',g.power!=null?Math.round(g.power)+' W':''].filter(Boolean).join(' · '))+row('VRAM',`${fmtB(g.mem_used*1048576)} z ${fmtB(g.mem_total*1048576,0)}`):''}${d.disk.parts.map(p=>row('Dysk '+p.mount,`${fmtB(p.free)} wolne z ${fmtB(p.total)} (${p.percent.toFixed(0)}% zajęte)`)).join('')}</table></div>
+${(S.ins?.disks?.disks||[]).length?`<h2>Dyski</h2><div class="card"><table>${S.ins.disks.disks.map(k=>row(k.name,[k.health,k.temp!=null?k.temp+' °C':'',k.wear!=null?'zużycie '+k.wear+'%':'',k.hours!=null?k.hours+' h pracy':''].filter(Boolean).join(' · '))).join('')}</table></div>`:''}
+<h2>Najbardziej obciążające procesy</h2><div class="card"><table>${(d.procs?.by_cpu||[]).slice(0,10).map(p=>row(p.name,`${pct(p.cpu)} CPU · ${fmtB(p.mem)}`)).join('')}</table></div>
+<h2>Sprawdzone i w porządku</h2><div class="card"><table>${A.ok.map(o=>row(o.t,o.s)).join('')}</table></div></body></html>`;
+  const fname=`raport-${(I.hostname||'pc').replace(/[^\w-]/g,'')}-${now.toISOString().slice(0,10)}.html`;
+  if(Bridge.native){ const r=await Bridge.call('save_report',I18N.html(html),fname);
+    if(r&&r.ok) toast('Raport zapisany',r.path,'info','check',()=>Bridge.call('reveal',r.path)); else if(r&&!r.cancelled) toast('Nie udało się zapisać raportu','Spróbuj innego folderu.','warn','info'); }
+  else { const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); a.download=fname; a.click(); }
+}
+
+/* ================= czujniki rozszerzone ================= */
+const U = (v,suf) => v==null||isNaN(v) ? '—' : Math.round(v)+suf;
+const cpuT = d => (d&&d.hx&&d.hx.cpu&&d.hx.cpu.status==='ok') ? d.hx.cpu.temp : null;
+const fpsOf = d => (d&&d.hx&&d.hx.fps&&d.hx.fps.fps!=null) ? d.hx.fps : null;
+const HX_TXT = {service:'moduł pomiarowy nie działa', admin:'wymaga administratora', driver:'brak sterownika PawnIO', nodata:'czujnik nie zwraca danych', error:'błąd uruchomienia', missing:'brak PresentMon', starting:'uruchamianie…', unsupported:'niedostępne', ok:'działa'};
+function cpuTempStats(d){
+  const c=d.hx&&d.hx.cpu; if(!c) return '';
+  if(c.status==='ok') return stat('Temperatura',Math.round(c.temp),' °C')+(c.power!=null?stat('Pobór mocy',Math.round(c.power),' W'):'');
+  return stat('Temperatura','—',' '+(HX_TXT[c.status]||''));
+}
+function renderHx(){
+  const x=S.hx||{}; const yes=(ok,t)=>`<span class="${ok?'y':'n'}">${t}</span>`;
+  const svc = x.svc?yes(1,'działa w tle (uprawnienia systemu)'):x.installed?yes(0,'zainstalowany, ale nie działa — kliknij „Napraw”'):yes(0,'nie zainstalowany');
+  const fps = x.fps==='ok'?yes(1,'działa — liczy klatki w grze na pierwszym planie'):yes(0,HX_TXT[x.fps]||x.fps||'—');
+  const cpu = x.cpu==='ok'?yes(1,'działa'):x.cpu==='driver'?yes(0,'brak sterownika PawnIO — kliknij „Napraw”'):yes(0,HX_TXT[x.cpu]||'—');
+  $('hxList').innerHTML=`<b>Moduł pomiarowy</b>${svc}
+    <b>Licznik FPS</b>${fps}<b>Temperatura procesora</b>${cpu}
+    <b>Sterownik PawnIO</b>${yes(x.pawnio,x.pawnio?'zainstalowany':'nie zainstalowany')}
+    <b>SMART dysków</b>${yes(x.svc,x.svc?'pełne dane (temperatura, zużycie, godziny pracy)':'tylko ogólny stan zdrowia')}`;
+  $('hxNote').textContent = x.svc ? 'Wszystkie czujniki są dostępne' : x.protected ? 'Moduł pomiarowy nie działa — część czujników jest niedostępna' : 'Aby włączyć moduł, zainstaluj aplikację instalatorem (Program Files)';
+  $('bElev').textContent = x.installed ? 'Napraw' : 'Zainstaluj moduł';
+  $('bElev').style.display = (x.svc||!x.protected||!Bridge.native)?'none':'';
+}
+function renderDiskHealth(){
+  const D=S.ins&&S.ins.disks, el=$('dhList'); if(!el) return;
+  if(!D){ el.innerHTML='<div class="empty">Sprawdzam…</div>'; return; }
+  const HL={healthy:['Zdrowy','ok'],warning:['Ostrzeżenie','warn'],unhealthy:['Awaria','bad']};
+  el.innerHTML=(D.disks||[]).map(k=>{ const [ht,hc]=HL[(k.health||'').toLowerCase()]||[k.health||'Nieznany',''];
+    const b=[`<span class="hbadge ${hc}">${esc(ht)}</span>`];
+    if(k.temp!=null) b.push(`<span class="hbadge ${k.temp>=70?'warn':''}">${k.temp} °C</span>`);
+    if(k.wear!=null) b.push(`<span class="hbadge ${k.wear>=90?'bad':k.wear>=75?'warn':''}">zużycie ${k.wear}%</span>`);
+    if(k.hours!=null) b.push(`<span class="hbadge">${Number(k.hours).toLocaleString(I18N.locale)} h pracy</span>`);
+    if((k.rerr||0)+(k.werr||0)>0) b.push(`<span class="hbadge warn">${(k.rerr||0)+(k.werr||0)} błędów</span>`);
+    return `<div class="row"><div class="avatar" style="background:var(--surface2);color:var(--${hc||'accent'})">${svg('disk')}</div><div class="nm">${esc(k.name)}<div class="sub">${esc([k.bus,k.media,k.size?fmtB(k.size,0):''].filter(Boolean).join(' · '))}${k.detail?'':' · szczegóły po uruchomieniu jako administrator'}</div></div><div class="dh">${b.join('')}</div></div>`; }).join('') || '<div class="empty">Nie znaleziono dysków</div>';
+}
+function applyTheme(){
+  const light = S.theme==='light' || (S.theme==='auto' && matchMedia('(prefers-color-scheme: light)').matches);
+  document.body.classList.toggle('light',light);
+  FG = getComputedStyle(document.body).getPropertyValue('--fg').trim() || '255,255,255';
+  ['dim','muted','ok','warn','bad'].forEach(k=>COL[k]=V('--'+k));
+  $('segTheme').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.theme));
+  $('segLang').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.lang)); I18N.set(S.lang); if(typeof drawAll==='function') drawAll();
+}
+matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>{ if(S.theme==='auto') applyTheme(); });
+
+/* ================= render ================= */
+function setText(id,v){ const e=$(id); if(e && e.textContent!==String(v)) e.textContent=v; }
+function render(d){
+  const g=d.gpus&&d.gpus[0], I=S.info;
+  setText('nvCpu',Math.round(d.cpu.total)+'%'); setText('nvGpu',g?Math.round(g.util)+'%':''); setText('nvMem',Math.round(d.mem.percent)+'%');
+  setText('nvNet',fmtB(d.net.down+d.net.up,0)+'/s'); setText('nvDisk',fmtB(d.disk.read+d.disk.write,0)+'/s'); setText('nvProcs',d.procs?.count??'');
+  setText('sbUp',fmtDur(d.uptime));
+  health(d);
+  const v=S.view;
+  if(v==='overview'){
+    G.cpu.set(d.cpu.total, Math.round(d.cpu.total),'%',level(d.cpu.total));
+    setText('oCpuN',(I.cpu||'CPU').replace(/ \d+-Core Processor/,'')); setText('oCpuF',d.cpu.freq?(d.cpu.freq/1000).toFixed(2)+' GHz':'—'); const ct=cpuT(d); if(ct!=null){ setText('oCpuML','Temperatura'); setText('oCpuM',Math.round(ct)+' °C'); } else { setText('oCpuML','Maks. wątek'); setText('oCpuM',Math.round(Math.max(...d.cpu.cores))+'%'); }
+    G.ram.set(d.mem.percent, Math.round(d.mem.percent),'%',level(d.mem.percent,S.thr_ram,93));
+    setText('oRamN',fmtB(d.mem.total,0)); setText('oRamU',fmtB(d.mem.used)); setText('oRamA',fmtB(d.mem.available));
+    if(g){ G.gpu.set(g.util,Math.round(g.util),'%',level(g.util)); setText('oGpuN',g.name.replace(/NVIDIA |GeForce |AMD |Radeon\(TM\) |Intel\(R\) /g,'')); setText('oGpuT',U(g.temp,' °C')); setText('oGpuP',U(g.power,' W'));
+      const vp=g.mem_used/g.mem_total*100; G.vram.set(vp,Math.round(vp),'%',level(vp,85,95)); setText('oVramN',fmtB(g.mem_total*1048576,0)); setText('oVramU',fmtB(g.mem_used*1048576)); setText('oVramF',fmtB((g.mem_total-g.mem_used)*1048576)); }
+    else { setText('oGpuN','nie wykryto'); setText('oVramN','—'); }
+    setText('lo1',pct(d.cpu.total)); setText('lo2',g?pct(g.util):'—'); setText('lo3',pct(d.mem.percent));
+    setText('ln1',fmtR(d.net.down)); setText('ln2',fmtR(d.net.up)); setText('ovNetX','szczyt ↓ '+fmtR(PEAK.down));
+    { const ct=cpuT(d), f=fpsOf(d); setText('ovLoadX', d.cpu.cores.length+' wątków'+(ct!=null?' · CPU '+Math.round(ct)+' °C':'')+(g&&g.temp!=null?' · GPU '+g.temp+' °C':'')+(f?' · '+f.fps+' FPS':'')); }
+    $('ovProcs').innerHTML = (d.procs?.by_cpu||[]).slice(0,6).map(p=>procRow(p,d,'cpu')).join('') || '<div class="empty">Zbieranie danych…</div>';
+    setText('ovDiskX','↓ '+fmtR(d.disk.read)+'  ↑ '+fmtR(d.disk.write));
+    $('ovDisks').innerHTML = d.disk.parts.map(p=>`<div style="margin-bottom:14px"><div class="dline" style="margin:0 0 6px"><b>${esc(p.mount)}</b><span>${fmtB(p.free)} wolne z ${fmtB(p.total)}</span></div><div class="bar"><div style="width:${p.percent}%;background:${level(p.percent,S.thr_disk,95)||'linear-gradient(90deg,var(--accent),var(--accent2))'}"></div></div></div>`).join('');
+    const hr=new Date().getHours(); setText('greet', hr<5?'Dobranoc':hr<12?'Dzień dobry':hr<18?'Cześć':'Dobry wieczór');
+    setText('ovSub', `${I.hostname||''} · wszystkie podzespoły w jednym miejscu`);
+  }
+  else if(v==='advice'){ renderAdvice(); }
+  else if(v==='cpu'){
+    setText('cpuSub',`${I.cpu||''} · ${I.cores} rdzeni / ${I.threads} wątków`);
+    const avg=avgLast('cpu',S.window)||0, mx=Math.max(...d.cpu.cores);
+    $('cpuStats').innerHTML = stat('Użycie',d.cpu.total.toFixed(1),'%')+stat('Średnio w zakresie',avg.toFixed(1),'%')+stat('Szczyt sesji',PEAK.cpu.toFixed(0),'%')+stat('Taktowanie',d.cpu.freq?(d.cpu.freq/1000).toFixed(2):'—',' GHz')+stat('Najbardziej obciążony wątek',mx.toFixed(0),'%')+cpuTempStats(d);
+    setText('lc1',pct(d.cpu.total)); setText('lc2',d.cpu.freq?(d.cpu.freq/1000).toFixed(2)+' GHz':'—'); setText('cpuX',I.cpu_max_mhz?'bazowo '+(I.cpu_max_mhz/1000).toFixed(2)+' GHz':'');
+    if($('cores').children.length!==d.cpu.cores.length) buildCores(d.cpu.cores.length);
+    setText('coreX',d.cpu.cores.length+' wątków');
+    d.cpu.cores.forEach((c,i)=>{ setText('cv'+i,Math.round(c)+'%'); const h=$('hm'+i); h.textContent=Math.round(c);
+      const a=Math.min(c/100,1); h.style.background=`rgba(${c>85?'244,63,94':c>60?'251,191,36':'56,189,248'},${.08+a*.6})`; h.style.color=a>.5?'#fff':'var(--muted)'; });
+  }
+  else if(v==='gpu'){
+    if(!g){ $('gpuBody').innerHTML='<div class="card empty">Nie wykryto karty graficznej.</div>'; }
+    else{
+      setText('gpuSub',`${g.name} · ${fmtB(g.mem_total*1048576,0)} VRAM`);
+      G.gUtil.set(g.util,Math.round(g.util),'%',level(g.util)); setText('gMemCtl',g.mem_util!=null?pct(g.mem_util):'—'); setText('gDrv',S.ins?.driver||'—');
+      if(g.temp!=null) G.gTemp.set(g.temp/95*100,g.temp,'°',g.temp>=S.thr_gtemp+7?COL.bad:g.temp>=S.thr_gtemp?COL.warn:null); else G.gTemp.set(0,'—','',null); setText('gFan',U(g.fan,'%')); setText('gTmax',PEAK.gtemp?PEAK.gtemp+' °C':'—');
+      if(g.power!=null) G.gPow.set(g.power_limit?g.power/g.power_limit*100:0,Math.round(g.power),'W'); else G.gPow.set(0,'—','',null); setText('gPlim',U(g.power_limit,' W')); setText('gPmax',PEAK.gpow?Math.round(PEAK.gpow)+' W':'—');
+      const vp=g.mem_used/g.mem_total*100; G.gVram.set(vp,Math.round(vp),'%',level(vp,85,95)); setText('gVu',fmtB(g.mem_used*1048576)); setText('gVt',fmtB(g.mem_total*1048576));
+      setText('lg1',pct(g.util)); setText('lg2',U(g.temp,' °C')); setText('lg3',U(g.power,' W')); setText('lk1',U(g.clock,' MHz')); setText('lk2',U(g.mem_clock,' MHz')); setText('lv1',fmtB(g.mem_used*1048576));
+      setText('gpuX',g.clock!=null?`rdzeń ${g.clock}${g.clock_max?'/'+g.clock_max:''} MHz`:(g.source==='windows'?'dane z liczników Windows':''));
+      { const f=fpsOf(d); setText('gpuSub',`${g.name} · ${fmtB(g.mem_total*1048576,0)} VRAM`+(f?` · ${f.fps} FPS${f.low1?' (1% low '+f.low1+')':''} w ${f.app.replace(/\.exe$/i,'')}`:'')); }
+    }
+  }
+  else if(v==='mem'){
+    setText('memSub',fmtB(d.mem.total,0)+' pamięci operacyjnej');
+    $('memStats').innerHTML = stat('W użyciu',...split(fmtB(d.mem.used)))+stat('Dostępne',...split(fmtB(d.mem.available)))+stat('Zajętość',d.mem.percent.toFixed(1),'%')+stat('Plik wymiany',fmtB(d.swap.used).split(' ')[0],' '+fmtB(d.swap.used).split(' ')[1]+' / '+fmtB(d.swap.total,0));
+    $('mbUsed').style.width=d.mem.percent+'%'; $('mbFree').style.width=(100-d.mem.percent)+'%';
+    setText('mlU',fmtB(d.mem.used)); setText('mlA',fmtB(d.mem.available)); setText('mlS',fmtB(d.swap.used)+' / '+fmtB(d.swap.total,0));
+    setText('memX',d.mem.percent.toFixed(1)+'%'); setText('lm1',pct(d.mem.percent)); setText('lm2',pct(d.swap.percent));
+    $('memProcs').innerHTML=(d.procs?.by_mem||[]).slice(0,8).map(p=>procRow(p,d,'mem')).join('');
+  }
+  else if(v==='net'){
+    const tot=d.net.ifaces.reduce((a,i)=>[a[0]+i.recv,a[1]+i.sent],[0,0]);
+    $('netStats').innerHTML = stat('Pobieranie',...split(fmtR(d.net.down)))+stat('Wysyłanie',...split(fmtR(d.net.up)))+stat('Szczyt pobierania',...split(fmtR(PEAK.down)))+stat('Pobrano od startu',...split(fmtB(tot[0])))+stat('Wysłano od startu',...split(fmtB(tot[1])));
+    setText('lnn1',fmtR(d.net.down)); setText('lnn2',fmtR(d.net.up)); setText('netX','szczyt ↑ '+fmtR(PEAK.up));
+    $('ifaces').innerHTML = d.net.ifaces.map(i=>`<div class="row"><div class="avatar" style="background:linear-gradient(135deg,var(--down),var(--up));font-size:10.5px">${/wi-?fi|wlan|bezprzew/i.test(i.name)?'Wi‑Fi':'LAN'}</div><div class="nm">${esc(i.name)}<div class="sub">${i.speed?i.speed+' Mb/s':'prędkość nieznana'}</div></div><div class="sub num" style="text-align:right">↓ ${fmtR(i.down)}<br>↑ ${fmtR(i.up)}</div><div class="sub num" style="text-align:right;width:150px">łącznie ↓ ${fmtB(i.recv)}<br>łącznie ↑ ${fmtB(i.sent)}</div></div>`).join('') || '<div class="empty">Brak aktywnych kart</div>';
+  }
+  else if(v==='disk'){
+    const cards=$('diskCards');
+    if(cards.children.length!==d.disk.parts.length) cards.innerHTML=d.disk.parts.map((p,i)=>`<div class="card dcard"><div class="gauge" id="dg${i}"></div><div class="meta"><div class="nm" id="dn${i}"></div><div class="dline"><span>Zajęte</span><b class="num" id="du${i}"></b></div><div class="dline"><span>Wolne</span><b class="num" id="df${i}"></b></div><div class="dline"><span>Pojemność</span><b class="num" id="dt${i}"></b></div></div></div>`).join('');
+    d.disk.parts.forEach((p,i)=>{ const el=$('dg'+i); if(!el._g) el._g=makeGauge(el,COL.down,COL.ram,'zajęte');
+      el._g.set(p.percent,Math.round(p.percent),'%',level(p.percent,S.thr_disk,95)); $('dn'+i).innerHTML=esc(p.mount)+`<span>${esc(p.fs)}</span>`;
+      setText('du'+i,fmtB(p.used)); setText('df'+i,fmtB(p.free)); setText('dt'+i,fmtB(p.total)); });
+    setText('ld1',fmtR(d.disk.read)); setText('ld2',fmtR(d.disk.write)); setText('diskX','szczyt zapisu '+fmtR(PEAK.wr)+' · odczytu '+fmtR(PEAK.rd));
+    renderDiskHealth();
+    const Ii=S.ins; const sp=Ii&&Ii.ready? [['folder','Pobrane',Ii.downloads?.size,`${Ii.downloads?.files} plików`,'downloads'],['trash','Pliki tymczasowe',Ii.temp?.size,`${Ii.temp?.files} plików`,'temp'],['trash','Kosz',Ii.recycle?.size,`${Ii.recycle?.items} elementów`,'recycle']] : [];
+    const mx=Math.max(1,...sp.map(x=>x[2]||0));
+    $('spaceList').innerHTML = sp.length? sp.map(([ic,l,s,sub,tool])=>`<div class="row"><div class="avatar" style="background:var(--surface2);color:var(--accent)">${svg(ic)}</div><div class="nm">${l}<div class="sub">${sub}</div></div><div style="width:200px"><div class="bar"><div style="width:${(s||0)/mx*100}%;background:linear-gradient(90deg,var(--accent),var(--accent2))"></div></div></div><b class="num" style="width:80px;text-align:right">${fmtB(s)}</b><button class="btn" data-tool="${tool}">Otwórz</button></div>`).join('') : '<div class="empty">Analizuję…</div>';
+  }
+  else if(v==='procs'){ renderProcTable(d); }
+  drawAll();
+}
+const split = s => { const i=s.indexOf(' '); return i<0?[s,'']:[s.slice(0,i), ' '+s.slice(i+1)]; };
+function stat(l,v,u=''){ return `<div class="stat"><span>${esc(l)}</span><b class="num">${esc(v)}<small>${esc(u)}</small></b></div>`; }
+function procRow(p,d,mode){
+  const name=p.name.replace(/\.exe$/i,''); const val = mode==='cpu'? pct(p.cpu) : fmtB(p.mem);
+  const bar = mode==='cpu'? Math.min(p.cpu,100) : Math.min(p.mem/d.mem.total*100*3,100);
+  return `<div class="row"><div class="avatar" style="background:${avatarColor(name)}">${esc(name.slice(0,2).toUpperCase())}</div><div class="nm">${esc(name)}<div class="sub">${p.count>1?p.count+' procesów · ':''}${mode==='cpu'?fmtB(p.mem):pct(p.cpu)+' CPU'}</div></div>
+  <div style="width:110px"><div class="bar"><div style="width:${bar}%;background:${mode==='cpu'?(level(p.cpu,30,60)||'var(--cpu)'):'var(--ram)'}"></div></div></div><b class="num" style="width:74px;text-align:right;font-weight:600">${val}</b></div>`;
+}
+function renderProcTable(d){
+  if(!d.procs) return;
+  const map=new Map(); [...d.procs.by_cpu,...d.procs.by_mem].forEach(p=>map.set(p.name.toLowerCase(),p));
+  let rows=[...map.values()]; const q=S.q.trim().toLowerCase(); if(q) rows=rows.filter(p=>p.name.toLowerCase().includes(q));
+  const k=S.procSort, dir=S.procDir; rows.sort((a,b)=> k==='name'? dir*a.name.localeCompare(b.name,'pl') : dir*(a[k]-b[k]) || b.mem-a.mem );
+  setText('procSub',`${d.procs.count} procesów · pokazano najbardziej obciążające`);
+  $('ptb').innerHTML = rows.map(p=>{ const name=p.name.replace(/\.exe$/i,''); const mp=p.mem/d.mem.total*100;
+    return `<tr><td class="nm"><div class="cell"><div class="avatar" style="width:26px;height:26px;border-radius:8px;font-size:11px;background:${avatarColor(name)}">${esc(name.slice(0,2).toUpperCase())}</div><span>${esc(p.name)}</span></div></td>
+    <td class="n num cnt">${p.count}</td><td class="n num"><span class="mb"><i style="width:${Math.min(p.cpu,100)}%;background:${level(p.cpu,30,60)||COL.cpu}"></i></span>${pct(p.cpu)}</td>
+    <td class="n num"><span class="mb"><i style="width:${Math.min(mp*3,100)}%;background:${COL.ram}"></i></span>${fmtB(p.mem)}</td></tr>`; }).join('') || `<tr><td colspan="4" class="empty">Brak procesów pasujących do „${esc(S.q)}”</td></tr>`;
+}
+function health(d){
+  const el=$('health'); let cls='', msg;
+  const top=ADV.issues[0];
+  if(top && top.sev!=='info'){ cls=top.sev; msg=top.title; const n=ADV.issues.filter(x=>x.sev!=='info').length; if(n>1) msg+=` (+${n-1})`; }
+  else msg = ADV.score==null? 'Analiza…' : `Wszystko w normie · ${ADV.score}/100`;
+  if(S.paused){ cls='paused'; msg='Wstrzymano'; }
+  el.className='pill '+cls; el.lastChild.textContent=msg;
+}
+let drawQueued=false;
+function drawAll(){ if(drawQueued) return; drawQueued=true; requestAnimationFrame(()=>{ drawQueued=false; CHARTS.forEach(c=>c.draw()); }); }
+
+/* ================= loop ================= */
+let timer=null, failures=0;
+async function tick(){
+  try{
+    const d=await Bridge.call('get_stats'); failures=0;
+    if(!d||!d.cpu) return;
+    const v=pushH(d); S.last=d;
+    updateAdvice(d); checkAlerts(d);
+    if(!S.paused) render(d);
+  }catch(e){ if(++failures>2){ const el=$('health'); el.className='pill bad'; el.lastChild.textContent='Brak danych'; } }
+}
+function schedule(){ clearInterval(timer); timer=setInterval(tick,S.interval); tick(); }
+async function loadInsights(){ let ok=false; try{ const r=await Bridge.call('get_insights'); if(r&&r.ready){ ok=true; S.ins=r; if(S.last){ updateAdvice(S.last); if(S.view==='advice') renderAdvice(); } } }catch(e){} if((!ok && !S.ins) || (S.ins && S.ins.busy && !S.ins.t)) setTimeout(loadInsights,700); }
+
+/* ================= UI wiring ================= */
+const VIEWS=['overview','advice','cpu','gpu','mem','net','disk','procs','settings'];
+function setView(v){
+  if(!VIEWS.includes(v)) v='overview';
+  S.view=v; document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('on',n.dataset.view===v));
+  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+  $('main').scrollTop=0; if(v!=='settings') Bridge.call('set_pref','view',v); else if(Bridge.native) Bridge.call('get_settings').then(st=>{ if(st){ S.overlay=!!st.overlay; setTg($('tgOverlay'),S.overlay); S.hx=st.hx||{}; renderHx(); } });
+  if(S.last) render(S.last);
+}
+document.querySelectorAll('.nav').forEach(n=>n.onclick=()=>setView(n.dataset.view));
+$('health').onclick=()=>setView('advice');
+// delegacja kliknięć: przejścia, narzędzia, ukrywanie, raport, modal
+document.addEventListener('click',e=>{
+  const go=e.target.closest('[data-go]'); if(go){ setView(go.dataset.go); return; }
+  const tool=e.target.closest('[data-tool]'); if(tool){ Bridge.call('open_tool',tool.dataset.tool).then(ok=>{ if(ok===false) toast('Nie udało się otworzyć','To narzędzie jest niedostępne w tym systemie.','warn','info'); if(ok==null) toast('Tryb podglądu','Narzędzia Windows działają w aplikacji desktopowej.','info','info'); }); return; }
+  const dis=e.target.closest('[data-dismiss]'); if(dis){ const m={...S.dismissed}; m[dis.dataset.dismiss]=Date.now()/1000+86400; setPref('dismissed',m); updateAdvice(S.last); renderAdvice(); toast('Ukryto zalecenie','Wróci za 24 godziny, jeśli problem nadal będzie aktualny.','info','check'); return; }
+  const f=e.target.closest('[data-f]'); if(f){ S.advFilter=f.dataset.f; renderAdvice(); return; }
+  if(e.target.closest('[data-act="report"]')){ saveReport(); return; }
+  if(e.target.closest('[data-close]') || e.target===$('modal')) $('modal').classList.remove('on');
+});
+$('bRestore').onclick=()=>{ setPref('dismissed',{}); updateAdvice(S.last); renderAdvice(); };
+$('bRescan').onclick=async()=>{ const b=$('bRescan'); if(b.disabled) return; b.disabled=true; const lbl=b.innerHTML, t0=(S.ins&&S.ins.t)||0;
+  b.innerHTML=b.innerHTML.replace(/Analizuj ponownie/,'Analizuję…'); await Bridge.call('refresh_insights');
+  for(let i=0;i<60;i++){ await new Promise(r=>setTimeout(r,500)); await loadInsights(); if(S.ins && S.ins.t>t0 && !S.ins.busy) break; }
+  b.innerHTML=lbl; b.disabled=false; toast('Analiza zakończona',`${ADV.issues.length} zaleceń · ${ADV.ok.length} testów w porządku`,'info','check'); };
+
+// ustawienia
+function markSeg(id,v){ $(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.v===v)); }
+function bindSeg(id,key){ $(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{ setPref(key,+b.dataset.v); markSeg(id,S[key]); if(key==='interval') schedule(); else drawAll(); }); }
+bindSeg('segInt','interval'); bindSeg('segWin','window');
+function markPos(){ $('segPos').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.overlay_pos)); $('segStyle').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.overlay_style)); }
+$('segStyle').querySelectorAll('button').forEach(b=>b.onclick=()=>{ setPref('overlay_style',b.dataset.v); markPos(); });
+$('segPos').querySelectorAll('button').forEach(b=>b.onclick=()=>{ setPref('overlay_pos',b.dataset.v); markPos(); });
+$('segTheme').querySelectorAll('button').forEach(b=>b.onclick=()=>{ setPref('theme',b.dataset.v); applyTheme(); });
+$('segLang').querySelectorAll('button').forEach(b=>b.onclick=()=>{ setPref('lang',b.dataset.v); applyTheme(); });
+$('bElev').onclick=async()=>{ const ok=await Bridge.call('install_sensors'); if(!ok){ toast('Nie zainstalowano','Zgoda w oknie Windows (UAC) nie została udzielona.','warn','info'); return; }
+  toast('Instaluję moduł pomiarowy','To potrwa kilka sekund.','info','check');
+  for(let i=0;i<20;i++){ await new Promise(r=>setTimeout(r,1500)); const st=await Bridge.call('get_settings'); if(st&&st.hx){ S.hx=st.hx; renderHx(); if(st.hx.svc){ toast('Gotowe','Moduł pomiarowy działa.','ok','check'); break; } } } };
+function setTg(el,v){ el.setAttribute('aria-checked',v?'true':'false'); }
+document.querySelectorAll('.tg[data-pref]').forEach(t=>t.onclick=()=>{ if(t.disabled) return; const k=t.dataset.pref; setPref(k,!S[k]); setTg(t,S[k]); if(k==='aurora') document.body.classList.toggle('noaurora',!S.aurora);
+  if(k==='overlay') toast(S.overlay?'Nakładka włączona':'Nakładka wyłączona', S.overlay?'Szybko przełączysz ją skrótem Ctrl+Shift+O.':'', 'info','check'); });
+$('swAccent').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; setPref('accent',b.dataset.k); applyAccent(); drawAll(); };
+document.querySelectorAll('input[data-thr]').forEach(inp=>{
+  const k=inp.dataset.thr, out=inp.nextElementSibling, upd=()=>{ out.textContent=inp.value+inp.dataset.unit; inp.style.setProperty('--p',((inp.value-inp.min)/(inp.max-inp.min)*100)+'%'); };
+  inp.oninput=upd; inp.onchange=()=>{ setPref(k,+inp.value); if(S.last){ updateAdvice(S.last); } }; inp._upd=upd;
+});
+$('tgAuto').onclick=async()=>{ if(!S.canAuto) return; const r=await Bridge.call('set_autostart',!S.autostart); S.autostart=!!r; setTg($('tgAuto'),S.autostart); toast(S.autostart?'Autostart włączony':'Autostart wyłączony',S.autostart?'Aplikacja uruchomi się po zalogowaniu do Windows.':'Aplikacja nie będzie startować z Windows.','info','check'); };
+$('bClear').onclick=()=>{ resetHistory(); drawAll(); toast('Wyczyszczono historię','Wykresy i rekordy zaczynają od nowa.','info','check'); };
+$('bReset').onclick=async()=>{ const r=await Bridge.call('reset_prefs'); Object.assign(S,DEF,{dismissed:{}}); syncSettingsUI(); schedule(); toast('Przywrócono ustawienia domyślne','','info','check'); };
+function syncSettingsUI(){
+  markSeg('segInt',S.interval); markSeg('segWin',S.window); applyAccent(); applyTheme(); renderHx(); document.body.classList.toggle('noaurora',!S.aurora);
+  document.querySelectorAll('.tg[data-pref]').forEach(t=>setTg(t,S[t.dataset.pref]));
+  document.querySelectorAll('input[data-thr]').forEach(i=>{ i.value=S[i.dataset.thr]; i._upd(); });
+  markPos(); if(!S.hasTray){ document.querySelectorAll('[data-pref=close_to_tray],[data-pref=start_hidden],#tgOverlay').forEach(t=>t.disabled=true); $('trayNote').textContent='Dostępne w aplikacji desktopowej'; }
+  setTg($('tgAuto'),S.autostart); $('tgAuto').disabled=!S.canAuto; if(!S.canAuto) $('autoNote').textContent='Dostępne w zainstalowanej wersji aplikacji (.exe)';
+  setText('verTxt', S.version? 'wersja '+S.version : 'tryb podglądu');
+}
+
+// pasek tytułu
+$('bPause').onclick=()=>{ S.paused=!S.paused; $('bPause').classList.toggle('on',S.paused); $('bPause').dataset.tip=S.paused?'Wznów (Spacja)':'Wstrzymaj (Spacja)';
+  $('bPause').querySelector('svg').innerHTML=S.paused?'<path d="M7 5l12 7-12 7z"/>':'<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>'; if(S.last){ render(S.last); health(S.last); } };
+$('bMin').onclick=()=>Bridge.call('minimize');
+$('bMax').onclick=async()=>{ const m=await Bridge.call('toggle_maximize'); $('grip').style.display=m?'none':''; };
+$('drag').ondblclick=e=>{ if(!e.target.closest('.pill')) $('bMax').onclick(); };
+$('bClose').onclick=()=>Bridge.call('close');
+document.querySelectorAll('th[data-s]').forEach(th=>th.onclick=()=>{ const k=th.dataset.s; if(S.procSort===k) S.procDir*=-1; else { S.procSort=k; S.procDir=k==='name'?1:-1; }
+  document.querySelectorAll('th[data-s]').forEach(t=>{ t.classList.toggle('on',t.dataset.s===S.procSort); t.textContent=t.textContent.replace(/ [↑↓]$/,''); });
+  th.textContent+= S.procDir<0?' ↓':' ↑'; if(S.last) renderProcTable(S.last); });
+$('pq').oninput=e=>{ S.q=e.target.value; if(S.last) renderProcTable(S.last); };
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey && (e.key==='f'||e.key==='F')){ e.preventDefault(); setView('procs'); $('pq').focus(); return; }
+  if(e.key==='Escape'){ $('modal').classList.remove('on'); if(e.target.tagName==='INPUT') e.target.blur(); return; }
+  if(e.target.tagName==='INPUT'||e.ctrlKey||e.altKey) return;
+  if(e.key>='1'&&e.key<='9') setView(VIEWS[+e.key-1]);
+  else if(e.key===' '){ e.preventDefault(); $('bPause').onclick(); }
+});
+document.addEventListener('contextmenu',e=>{ if(e.target.tagName!=='INPUT') e.preventDefault(); });
+$('grip').onmousedown=async e=>{ if(!Bridge.native) return; e.preventDefault(); const sz=await Bridge.call('get_size'); const sx=e.screenX, sy=e.screenY; let raf=0, lx=sx, ly=sy;
+  const mv=ev=>{ lx=ev.screenX; ly=ev.screenY; if(!raf) raf=requestAnimationFrame(()=>{ raf=0; Bridge.call('resize_by',lx-sx,ly-sy,sz.w,sz.h); }); };
+  const up=()=>{ removeEventListener('mousemove',mv); removeEventListener('mouseup',up); };
+  addEventListener('mousemove',mv); addEventListener('mouseup',up); };
+addEventListener('resize',drawAll);
+setInterval(()=>setText('sbClock',new Date().toLocaleTimeString(I18N.locale)),1000);
+
+/* ================= start ================= */
+async function start(){
+  Bridge.native = !!(window.pywebview && window.pywebview.api && window.pywebview.api.get_stats);
+  if(!Bridge.native){ $('grip').style.display='none'; ['bMin','bMax','bClose'].forEach(i=>$(i).style.display='none'); }
+  try{ const st=await Bridge.call('get_settings')||{};
+    for(const k in DEF) if(st[k]!==undefined) S[k]=st[k];
+    S.autostart=!!st.autostart; S.hx=st.hx||{}; S.hasTray=!!st.has_tray; S.canAuto=!!st.can_autostart; S.version=st.version||''; }catch(e){}
+  syncSettingsUI();
+  for(let i=0;i<20;i++){ try{ S.info=await Bridge.call('get_info'); if(S.info) break; }catch(e){} await new Promise(r=>setTimeout(r,300)); }
+  const I=S.info||{}; setText('sbHost',I.hostname||'—'); setText('sbOs',I.os||''); setText('tbHost',I.hostname?' · '+I.hostname:'');
+  setView(S.view||'overview'); schedule();
+  loadInsights(); setInterval(loadInsights,30000); setTimeout(loadInsights,2500);
+}
+let started=false; const go=()=>{ if(!started){ started=true; start(); } };
+if(window.pywebview && window.pywebview.api && window.pywebview.api.get_stats) go();
+else { addEventListener('pywebviewready',go); setTimeout(()=>{ if(!window.pywebview) go(); },600); }
+</script>
+</body>
+</html>

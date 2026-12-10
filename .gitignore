@@ -1,0 +1,12 @@
+# zbudowane pliki
+build/
+build_rel/
+dist/
+release/
+__pycache__/
+*.pyc
+# lokalne narzędzia / podgląd
+.claude/
+server.py
+start.bat
+icon_preview.png

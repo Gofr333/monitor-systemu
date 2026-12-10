@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'">
+<title>Monitor Systemu - nakladka</title>
+<style>
+:root{--cpu:#38bdf8;--cpu2:#818cf8;--gpu:#4ade80;--gpu2:#2dd4bf;--ram:#c084fc;--ram2:#f472b6;--vram:#fbbf24;--vram2:#f97316;--down:#60a5fa;--up:#f472b6;--warn:#fbbf24;--bad:#f43f5e;--text:#f1f4fb;--muted:#8f98ad;--dim:#5f677c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0c1020;overflow:hidden;user-select:none;cursor:default}
+body{font:12px/1.2 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums}
+.layout{display:none}
+body[data-style="panel"] #panel, body[data-style="bar"] #bar{display:flex}
+
+/* szkło z gradientową ramką */
+.glass{position:absolute;inset:0;border-radius:14px;background:
+  radial-gradient(120% 80% at 0% 0%,rgba(56,189,248,.14),transparent 55%),
+  radial-gradient(90% 70% at 100% 100%,rgba(192,132,252,.12),transparent 60%),
+  linear-gradient(165deg,rgba(22,28,48,.9),rgba(9,12,21,.92));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+  background:linear-gradient(140deg,rgba(56,189,248,.55),rgba(129,140,248,.18) 35%,rgba(255,255,255,.04) 60%,rgba(244,114,182,.45));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.glass.alert::before{background:linear-gradient(140deg,rgba(244,63,94,.9),rgba(244,63,94,.2) 50%,rgba(244,63,94,.8));animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+
+/* ---------- PANEL ---------- */
+#panel{position:absolute;inset:0;flex-direction:column;justify-content:center;padding:7px 8px}
+.hd{display:flex;align-items:center;gap:7px;height:18px}
+.hd svg{width:16px;height:16px;filter:drop-shadow(0 0 5px rgba(56,189,248,.6))}
+.hd .t{font-size:10px;letter-spacing:1.6px;font-weight:700;color:var(--muted)}
+.live{width:6px;height:6px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80;animation:live 2s ease-in-out infinite}
+@keyframes live{50%{opacity:.45}}
+.hd .clk{margin-left:auto;font-size:11px;font-weight:600;color:var(--muted)}
+.rings{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}
+.ring{display:flex;flex-direction:column;align-items:center}
+.ring .g{position:relative;width:40px;height:40px}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
+.ring .tr{fill:none;stroke:rgba(255,255,255,.08);stroke-width:5.5}
+.ring .ar{fill:none;stroke-width:5.5;stroke-linecap:round;transition:stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1)}
+.ring .v{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 12px "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.3px}
+.ring .v small{font-size:7.5px;font-weight:600;color:var(--muted);margin:2px 0 0 0}
+.ring .l{margin-top:3px;font-size:9px;letter-spacing:1px;font-weight:700;color:var(--muted)}
+.ring .s{margin-top:1px;font-size:9.5px;color:var(--dim);font-weight:600;white-space:nowrap}
+.ring .s.warm{color:#fde68a}.ring .s.hot{color:#fb7185}
+.ring.hot .v{color:var(--bad)} .ring.hot .ar{animation:pulse 1.2s ease-in-out infinite}
+.chart{position:relative;margin-top:8px;height:38px;border-radius:9px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.05);overflow:hidden}
+.chart canvas{width:100%;height:100%;display:block}
+.ft{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:10.5px;color:var(--muted)}
+.chip{display:flex;align-items:center;gap:4px;padding:2px 7px;border-radius:7px;background:rgba(255,255,255,.05);font-weight:600;color:var(--text)}
+.chip i{font-style:normal;font-weight:700}
+.chip.t{margin-left:auto}
+.chip.t.warm{background:rgba(251,191,36,.15);color:#fde68a} .chip.t.hot{background:rgba(244,63,94,.2);color:#fecdd3}
+
+/* ---------- PASEK (kompaktowy) ---------- */
+#bar{position:absolute;inset:0;align-items:center;padding:0 10px 0 8px}
+#bar .glass{inset:0;border-radius:99px}
+#bar .glass::before{border-radius:99px}
+.bi{display:flex;align-items:center;width:14px;height:14px;margin-right:4px;position:relative}
+.bi svg{width:14px;height:14px;filter:drop-shadow(0 0 4px rgba(56,189,248,.6))}
+.seg{position:relative;display:flex;align-items:center;gap:4px;padding:0 7px;white-space:nowrap}
+.seg+.seg::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:1px;background:rgba(255,255,255,.1)}
+.seg i{width:6px;height:6px;border-radius:50%;flex:none}
+.seg b{font-size:9px;letter-spacing:.8px;color:var(--muted);font-weight:700}
+.seg em{font:700 11.5px "Segoe UI Variable Display","Segoe UI",sans-serif;font-style:normal}
+.seg em small{font-size:8.5px;color:var(--muted);font-weight:600}
+.seg span{font-size:10px;color:var(--dim);font-weight:600}
+.seg span.warm{color:#fde68a}.seg span.hot{color:#fb7185}
+.seg.hot em{color:var(--bad)}
+</style>
+</head>
+<body data-style="panel">
+<svg width="0" height="0" style="position:absolute"><defs>
+  <linearGradient id="gCpu" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#818cf8"/></linearGradient>
+  <linearGradient id="gGpu" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4ade80"/><stop offset="1" stop-color="#2dd4bf"/></linearGradient>
+  <linearGradient id="gRam" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c084fc"/><stop offset="1" stop-color="#f472b6"/></linearGradient>
+  <linearGradient id="gVram" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f97316"/></linearGradient>
+  <linearGradient id="gFps" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f472b6"/><stop offset="1" stop-color="#fb7185"/></linearGradient>
+  <linearGradient id="gLogo" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#38bdf8"/><stop offset=".55" stop-color="#818cf8"/><stop offset="1" stop-color="#f472b6"/></linearGradient>
+</defs></svg>
+
+<!-- PANEL -->
+<div class="layout" id="panel">
+  <div class="glass" id="glassP"></div>
+  <div style="position:relative;display:flex;flex-direction:column;height:100%">
+    <div class="rings" id="rings"></div>
+  </div>
+</div>
+
+<!-- PASEK -->
+<div class="layout" id="bar">
+  <div class="glass" id="glassB"></div>
+  <div class="bi"><svg viewBox="0 0 24 24" fill="none" stroke="url(#gLogo)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 12 6 12 9 5 14 19 17 10 19 12 22 12"/></svg></div>
+  <div id="segs" style="display:flex;align-items:center;position:relative"></div>
+</div>
+
+<script>
+let LANG='pl';
+const NOGAME={pl:'brak gry',en:'no game',de:'kein Spiel',es:'sin juego'};
+"use strict";
+const $=id=>document.getElementById(id);
+const M=[ // klucz, etykieta, gradient, kolor
+  ['cpu','CPU','gCpu',['#38bdf8','#818cf8']],
+  ['gpu','GPU','gGpu',['#4ade80','#2dd4bf']],
+  ['ram','RAM','gRam',['#c084fc','#f472b6']],
+  ['vram','VRAM','gVram',['#fbbf24','#f97316']],
+];
+const FPS=['fps','FPS','gFps',['#f472b6','#fb7185']];
+const R=22, CIRC=2*Math.PI*R;
+let withFps=null;
+function build(fps){
+  withFps=fps; const L=fps?[...M,FPS]:M;
+  $('rings').style.gridTemplateColumns=`repeat(${L.length},1fr)`;
+  $('rings').innerHTML=L.map(([k,l,g,c])=>`<div class="ring" id="r_${k}"><div class="g"><svg viewBox="0 0 54 54"><circle class="tr" cx="27" cy="27" r="${R}"/><circle class="ar" id="a_${k}" cx="27" cy="27" r="${R}" stroke="url(#${g})" stroke-dasharray="${CIRC}" stroke-dashoffset="${CIRC}" style="filter:drop-shadow(0 0 4px ${c[0]}88)"/></svg><div class="v num" id="v_${k}">—</div></div><div class="l">${l}</div><div class="s num" id="s_${k}">—</div></div>`).join('');
+  $('segs').innerHTML=L.map(([k,l,,c])=>`<div class="seg" id="b_${k}"><i style="background:linear-gradient(135deg,${c[0]},${c[1]});box-shadow:0 0 6px ${c[0]}99"></i><b>${l}</b><em class="num" id="bv_${k}">—</em><span class="num" id="bs_${k}"></span></div>`).join('');
+}
+let THR={cpu:85,ram:85,gtemp:80,ctemp:90};
+const tcls=(t,thr)=>t==null?'':t>=thr?' hot':t>=thr-8?' warm':'';
+
+function ring(k,p,text,unit,sub,hot){
+  $('a_'+k).style.strokeDashoffset=CIRC*(1-Math.max(0,Math.min(100,p))/100);
+  $('v_'+k).innerHTML=text+(unit?`<small>${unit}</small>`:''); $('s_'+k).textContent=sub;
+  $('r_'+k).classList.toggle('hot',!!hot);
+  $('bv_'+k).innerHTML=text+(unit?`<small>${unit}</small>`:'');
+  $('b_'+k).classList.toggle('hot',!!hot);
+}
+
+let style='panel';
+async function tick(){
+  try{
+    const r=await window.pywebview.api.get_data(); if(!r||!r.d||!r.d.cpu) return;
+    if(r.style && r.style!==style){ style=r.style; document.body.dataset.style=style; }
+    if(r.thr) THR=r.thr;
+    if(r.lang) LANG=r.lang;
+    const d=r.d, g=d.gpus&&d.gpus[0], hx=d.hx||{};
+    const fpsOn=!!(hx.fps && hx.fps.status==='ok');
+    if(withFps!==fpsOn) build(fpsOn);
+    // CPU: temperatura, jeśli czujnik działa, inaczej taktowanie
+    const ct=hx.cpu&&hx.cpu.status==='ok'?hx.cpu.temp:null;
+    ring('cpu',d.cpu.total,Math.round(d.cpu.total),'%',ct!=null?Math.round(ct)+' °C':(d.cpu.freq?(d.cpu.freq/1000).toFixed(2)+' GHz':''),d.cpu.total>=THR.cpu||(ct!=null&&ct>=THR.ctemp));
+    $('s_cpu').className='s num'+(ct!=null?tcls(ct,THR.ctemp):'');
+    $('bs_cpu').textContent=ct!=null?Math.round(ct)+'°':''; $('bs_cpu').className='num'+(ct!=null?tcls(ct,THR.ctemp):'');
+    ring('ram',d.mem.percent,Math.round(d.mem.percent),'%',(d.mem.used/1073741824).toFixed(1)+' GB',d.mem.percent>=THR.ram);
+    if(g){ const vp=g.mem_used/g.mem_total*100;
+      ring('gpu',g.util,Math.round(g.util),'%',g.temp!=null?g.temp+' °C':'',g.temp!=null&&g.temp>=THR.gtemp);
+      $('s_gpu').className='s num'+tcls(g.temp,THR.gtemp);
+      ring('vram',vp,Math.round(vp),'%',(g.mem_used/1024).toFixed(1)+' GB',vp>=95);
+      $('bs_gpu').textContent=g.temp!=null?g.temp+'°':''; $('bs_gpu').className='num'+tcls(g.temp,THR.gtemp);
+      $('b_gpu').classList.toggle('hot',g.temp>=THR.gtemp);
+    }
+    if(fpsOn){ const f=hx.fps;
+      if(f.fps!=null) ring('fps',f.fps/165*100,f.fps,'',f.low1!=null?'1% '+f.low1:'',false);
+      else ring('fps',0,'—','',hx.fps.status==='ok'?(NOGAME[LANG]||NOGAME.en):'…',false);
+    }
+    const alert=d.cpu.total>=THR.cpu||d.mem.percent>=THR.ram||(g&&g.temp>=THR.gtemp)||(ct!=null&&ct>=THR.ctemp);
+    $('glassP').classList.toggle('alert',alert); $('glassB').classList.toggle('alert',alert);
+  }catch(e){}
+}
+function go(){ tick(); setInterval(tick,1000); }
+if(window.pywebview&&window.pywebview.api&&window.pywebview.api.get_data) go(); else addEventListener('pywebviewready',go);
+</script>
+</body>
+</html>
