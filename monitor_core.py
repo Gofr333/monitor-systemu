@@ -122,12 +122,26 @@ class Sampler(threading.Thread):
         self._last_disk = psutil.disk_io_counters()
         self._last_t = time.time()
         self._tick = 0
+        self.gpu_ready = threading.Event()
+        # karta graficzna w osobnym wątku: zawieszony sterownik (np. okno błędu sterownika)
+        # nie może zatrzymać pozostałych pomiarów
+        threading.Thread(target=self._gpu_loop, daemon=True, name="gpu").start()
         psutil.cpu_percent(percpu=True)
         for p in psutil.process_iter():
             try:
                 p.cpu_percent(None)
             except psutil.Error:
                 pass
+
+    def _gpu_loop(self):
+        while True:
+            t0 = time.time()
+            try:
+                self.gpus = read_gpus()
+            except Exception:
+                self.gpus = []
+            self.gpu_ready.set()
+            time.sleep(max(0.2, 2 * self.interval - (time.time() - t0)))
 
     def sample_procs(self):
         ncpu = psutil.cpu_count() or 1
@@ -216,8 +230,6 @@ class Sampler(threading.Thread):
             pass
 
         if self._tick % 2 == 0:
-            self.gpus = read_gpus()
-        if self._tick % 2 == 0:
             self.procs = self.sample_procs()
         self._tick += 1
 
@@ -272,7 +284,9 @@ def info():
     global _STATIC
     if _STATIC is None:
         _STATIC = static_info()
-        _STATIC["gpus"] = [g["name"] for g in read_gpus()]
+        s = sampler()
+        s.gpu_ready.wait(5)  # nie czekamy w nieskończoność na sterownik karty
+        _STATIC["gpus"] = [g["name"] for g in s.gpus]
     return _STATIC
 
 

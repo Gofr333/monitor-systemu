@@ -1,6 +1,6 @@
 """Karta graficzna dowolnego producenta (AMD, Intel, NVIDIA) bez uprawnień administratora.
 
-* lista kart, nazwa i całkowita pamięć VRAM - DirectX (DXGI),
+* lista kart, nazwa i całkowita pamięć VRAM - jądro grafiki Windows (D3DKMT, bez sterowników),
 * obciążenie i zajęta pamięć - liczniki wydajności Windows (te same, których używa Menedżer zadań).
 
 Temperatura, moc i wentylatory kart innych niż NVIDIA przychodzą z modułu pomiarowego
@@ -17,25 +17,42 @@ class _LUID(ctypes.Structure):
     _fields_ = [("LowPart", wintypes.DWORD), ("HighPart", wintypes.LONG)]
 
 
-class _DESC1(ctypes.Structure):
-    _fields_ = [("Description", wintypes.WCHAR * 128), ("VendorId", wintypes.UINT), ("DeviceId", wintypes.UINT),
-                ("SubSysId", wintypes.UINT), ("Revision", wintypes.UINT), ("DedicatedVideoMemory", ctypes.c_size_t),
-                ("DedicatedSystemMemory", ctypes.c_size_t), ("SharedSystemMemory", ctypes.c_size_t),
-                ("AdapterLuid", _LUID), ("Flags", wintypes.UINT)]
+# D3DKMT (gdi32) - odczyt prosto z jądra grafiki, BEZ ładowania sterownika trybu użytkownika.
+# (DXGI potrafi załadować DLL-e sterownika; stare sterowniki AMD pokazują wtedy okno
+#  „LoadLibrary failed with error 87” i blokują wątek do kliknięcia OK.)
+class _ADAPTERINFO(ctypes.Structure):
+    _fields_ = [("hAdapter", wintypes.UINT), ("AdapterLuid", _LUID), ("NumOfSources", wintypes.ULONG),
+                ("bPrecisePresentRegionsPreferred", wintypes.BOOL)]
 
 
-class _GUID(ctypes.Structure):
-    _fields_ = [("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD), ("d", ctypes.c_ubyte * 8)]
+class _ENUMADAPTERS2(ctypes.Structure):
+    _fields_ = [("NumAdapters", wintypes.ULONG), ("pAdapters", ctypes.POINTER(_ADAPTERINFO))]
 
 
-VENDORS = {0x10DE: "NVIDIA", 0x1002: "AMD", 0x1022: "AMD", 0x8086: "Intel", 0x5143: "Qualcomm", 0x1414: "Microsoft"}
+class _QUERYADAPTERINFO(ctypes.Structure):
+    _fields_ = [("hAdapter", wintypes.UINT), ("Type", ctypes.c_int),
+                ("pPrivateDriverData", ctypes.c_void_p), ("PrivateDriverDataSize", wintypes.UINT)]
 
 
-def _vcall(obj, index, restype, argtypes=(), *args):
-    """Wywołanie metody COM z tablicy wirtualnej."""
-    vtbl = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
-    fn = ctypes.WINFUNCTYPE(restype, ctypes.c_void_p, *argtypes)(vtbl[index])
-    return fn(obj, *args)
+class _REGINFO(ctypes.Structure):
+    _fields_ = [("AdapterString", wintypes.WCHAR * 260), ("BiosString", wintypes.WCHAR * 260),
+                ("DacType", wintypes.WCHAR * 260), ("ChipType", wintypes.WCHAR * 260)]
+
+
+class _SEGSIZE(ctypes.Structure):
+    _fields_ = [("Dedicated", ctypes.c_ulonglong), ("DedicatedSystem", ctypes.c_ulonglong), ("Shared", ctypes.c_ulonglong)]
+
+
+KMT_SEGMENTSIZE, KMT_REGISTRYINFO, KMT_ADAPTERTYPE = 3, 8, 15
+
+
+def _vendor(name):
+    n = name.lower()
+    for key, v in (("nvidia", "NVIDIA"), ("geforce", "NVIDIA"), ("radeon", "AMD"), ("amd", "AMD"),
+                   ("intel", "Intel"), ("arc", "Intel"), ("qualcomm", "Qualcomm"), ("adreno", "Qualcomm")):
+        if key in n:
+            return v
+    return ""
 
 
 def adapters():
@@ -44,31 +61,35 @@ def adapters():
         return []
     out = []
     try:
-        dxgi = ctypes.windll.dxgi
-        iid = _GUID(0x770AAE78, 0xF26F, 0x4DBA, (ctypes.c_ubyte * 8)(0xA8, 0x29, 0x25, 0x3C, 0x83, 0xD1, 0xB3, 0x87))
-        factory = ctypes.c_void_p()
-        dxgi.CreateDXGIFactory1.argtypes = [ctypes.POINTER(_GUID), ctypes.POINTER(ctypes.c_void_p)]
-        dxgi.CreateDXGIFactory1.restype = ctypes.c_long
-        if dxgi.CreateDXGIFactory1(ctypes.byref(iid), ctypes.byref(factory)) != 0:
+        g = ctypes.windll.gdi32
+        g.D3DKMTEnumAdapters2.argtypes = [ctypes.POINTER(_ENUMADAPTERS2)]
+        g.D3DKMTQueryAdapterInfo.argtypes = [ctypes.POINTER(_QUERYADAPTERINFO)]
+        g.D3DKMTCloseAdapter.argtypes = [ctypes.POINTER(wintypes.UINT)]
+        e = _ENUMADAPTERS2(0, None)
+        if g.D3DKMTEnumAdapters2(ctypes.byref(e)) != 0 or not e.NumAdapters:
             return []
-        try:
-            i = 0
-            while i < 16:
-                ad = ctypes.c_void_p()
-                if _vcall(factory, 12, ctypes.c_long, (wintypes.UINT, ctypes.POINTER(ctypes.c_void_p)), i, ctypes.byref(ad)) != 0:  # EnumAdapters1
-                    break
-                try:
-                    d = _DESC1()
-                    if (_vcall(ad, 10, ctypes.c_long, (ctypes.POINTER(_DESC1),), ctypes.byref(d)) == 0  # GetDesc1
-                            and not (d.Flags & 2) and d.VendorId != 0x1414):  # bez kart programowych/zdalnych
-                        out.append({"name": d.Description.strip(), "vendor": VENDORS.get(d.VendorId, ""),
-                                    "vram": d.DedicatedVideoMemory / 1048576, "shared": d.SharedSystemMemory / 1048576,
-                                    "luid": "0x%08X_0x%08X" % (d.AdapterLuid.HighPart & 0xFFFFFFFF, d.AdapterLuid.LowPart)})
-                finally:
-                    _vcall(ad, 2, ctypes.c_ulong)  # Release
-                i += 1
-        finally:
-            _vcall(factory, 2, ctypes.c_ulong)
+        arr = (_ADAPTERINFO * e.NumAdapters)()
+        e.pAdapters = arr
+        if g.D3DKMTEnumAdapters2(ctypes.byref(e)) != 0:
+            return []
+        for a in arr[:e.NumAdapters]:
+            try:
+                def q(typ, buf):
+                    qi = _QUERYADAPTERINFO(a.hAdapter, typ, ctypes.cast(ctypes.byref(buf), ctypes.c_void_p), ctypes.sizeof(buf))
+                    return g.D3DKMTQueryAdapterInfo(ctypes.byref(qi)) == 0
+                kind = wintypes.UINT(0)
+                if q(KMT_ADAPTERTYPE, kind) and (not (kind.value & 1) or kind.value & 4):  # bez renderowania / programowa
+                    continue
+                reg, seg = _REGINFO(), _SEGSIZE()
+                name = reg.AdapterString.strip() if q(KMT_REGISTRYINFO, reg) else ""
+                if not q(KMT_SEGMENTSIZE, seg) or not name or "microsoft basic" in name.lower():
+                    continue
+                out.append({"name": name, "vendor": _vendor(name), "vram": seg.Dedicated / 1048576,
+                            "shared": seg.Shared / 1048576,
+                            "luid": "0x%08X_0x%08X" % (a.AdapterLuid.HighPart & 0xFFFFFFFF, a.AdapterLuid.LowPart)})
+            finally:
+                h = wintypes.UINT(a.hAdapter)
+                g.D3DKMTCloseAdapter(ctypes.byref(h))
     except Exception:
         return []
     return out

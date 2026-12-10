@@ -84,13 +84,38 @@ class _Job:
 
 
 # ------------------------------------------------------------------ czujniki sprzętowe (LibreHardwareMonitor)
+_LHM_LOCK = threading.Lock()
+_LHM = {}
+
+
+def _lhm_computer():
+    """Ładuje LibreHardwareMonitorLib (raz na proces) i zwraca klasę Computer."""
+    with _LHM_LOCK:
+        if "Computer" not in _LHM:
+            lib = resource("vendor", "lhm")
+            import clr  # pythonnet
+            from System import AppDomain
+            from System.Reflection import Assembly, AssemblyName
+
+            def resolve(_s, args):  # zależności tylko z naszego (chronionego) folderu
+                p = os.path.join(lib, AssemblyName(args.Name).Name + ".dll")
+                return Assembly.LoadFrom(p) if os.path.exists(p) else None
+            AppDomain.CurrentDomain.AssemblyResolve += resolve
+            clr.AddReference(os.path.join(lib, "LibreHardwareMonitorLib.dll"))
+            from LibreHardwareMonitor.Hardware import Computer
+            _LHM["Computer"] = Computer
+        return _LHM["Computer"]
+
+
 class HwSensors(threading.Thread):
-    """Temperatura/moc procesora i czujniki kart graficznych dowolnego producenta."""
+    """Temperatura/moc procesora (part="cpu") albo czujniki kart graficznych (part="gpu").
+    Osobne wątki: sterownik karty, który się zawiesi, nie zatrzyma odczytu procesora."""
     PERIOD = 1.5
     CPU_TEMP = ("Core (Tctl/Tdie)", "CPU Package", "Core (Tctl)", "Tdie", "Core Average", "CPU Core")
 
-    def __init__(self):
+    def __init__(self, part="cpu"):
         super().__init__(daemon=True)
+        self.part = part
         self.lock = threading.Lock()
         self.data = {"cpu": {"status": "starting"}, "gpus": []}
         self.stop_evt = threading.Event()
@@ -108,21 +133,10 @@ class HwSensors(threading.Thread):
             return self._cpu("unsupported")
         if not is_admin():
             return self._cpu("admin")
-        lib = resource("vendor", "lhm")
         try:
-            import clr  # pythonnet
-            from System import AppDomain
-            from System.Reflection import Assembly, AssemblyName
-
-            def resolve(_s, args):  # zależności tylko z naszego (chronionego) folderu
-                p = os.path.join(lib, AssemblyName(args.Name).Name + ".dll")
-                return Assembly.LoadFrom(p) if os.path.exists(p) else None
-            AppDomain.CurrentDomain.AssemblyResolve += resolve
-            clr.AddReference(os.path.join(lib, "LibreHardwareMonitorLib.dll"))
-            from LibreHardwareMonitor.Hardware import Computer
-            comp = Computer()
-            comp.IsCpuEnabled = True
-            comp.IsGpuEnabled = True
+            comp = _lhm_computer()()
+            comp.IsCpuEnabled = self.part == "cpu"
+            comp.IsGpuEnabled = self.part == "gpu"
             comp.Open()
         except Exception as e:
             return self._cpu("error", error=str(e)[:200])
@@ -162,7 +176,9 @@ class HwSensors(threading.Thread):
                                      "mem_clock": pick("Clock", "GPU Memory")})
                 with self.lock:
                     self.data["gpus"] = gpus
-                if temp is None:
+                if self.part != "cpu":
+                    pass
+                elif temp is None:
                     misses += 1
                     if misses >= 3:
                         self._cpu("driver" if not pawnio_installed() else "nodata")
@@ -348,8 +364,9 @@ def serve():
         ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)  # BELOW_NORMAL
     except Exception:
         pass
-    hw, fps = HwSensors(), FpsMonitor()
+    hw, hwg, fps = HwSensors("cpu"), HwSensors("gpu"), FpsMonitor()
     hw.start()
+    hwg.start()
     fps.start()
     disks = {"v": None}
 
@@ -383,7 +400,8 @@ def serve():
         ok = k32.ConnectNamedPipe(h, None) or ctypes.GetLastError() == 535  # ERROR_PIPE_CONNECTED
         if ok:
             snap = {"v": 1, "up": round(time.time() - started), "admin": is_admin(), "pawnio": pawnio_installed(),
-                    **hw.snapshot(), "fps": fps.snapshot(), "disks": disks["v"]}
+                    "cpu": hw.snapshot()["cpu"], "gpus": hwg.snapshot()["gpus"],
+                    "fps": fps.snapshot(), "disks": disks["v"]}
             data = json.dumps(snap).encode()
             n = wintypes.DWORD(0)
             k32.WriteFile(h, data, len(data), ctypes.byref(n), None)
