@@ -120,6 +120,16 @@ def show_no_activate(title, show=True):
     return True
 
 
+def on_screen(title):
+    """True, jeśli okno leży choć częściowo na którymś monitorze (False też, gdy okna nie ma)."""
+    hwnd = find_window(title)
+    if not IS_WIN or not hwnd:
+        return False
+    user32.MonitorFromWindow.restype = wintypes.HMONITOR
+    user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+    return bool(user32.MonitorFromWindow(hwnd, 0))  # MONITOR_DEFAULTTONULL
+
+
 def is_foreground(title):
     hwnd = find_window(title)
     return bool(hwnd) and user32.GetForegroundWindow() == hwnd

@@ -29,8 +29,10 @@ SETTINGS_FILE = os.path.join(SETTINGS_DIR, "settings.json")
 
 
 def _screen():
-    """Skala DPI i obszar roboczy ekranu (w pikselach fizycznych)."""
-    scale, work = 1.0, (1920, 1040)
+    """Skala DPI oraz obszar roboczy ekranu głównego (początek i rozmiar) w pikselach LOGICZNYCH.
+    pywebview sam mnoży pozycje i rozmiary okien przez skalę DPI, więc wszystko, co mu
+    przekazujemy, musi być logiczne (inaczej przy 125-150% okna lądują poza ekranem)."""
+    scale, work, origin = 1.0, (1920, 1040), (0, 0)
     if os.name == "nt":
         import ctypes
         from ctypes import wintypes
@@ -45,14 +47,15 @@ def _screen():
         try:
             r = wintypes.RECT()
             ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)
-            work = (r.right - r.left, r.bottom - r.top)
+            work = (int((r.right - r.left) / scale), int((r.bottom - r.top) / scale))
+            origin = (int(r.left / scale), int(r.top / scale))  # pasek zadań z lewej/u góry
         except Exception:
             pass
-    return scale, work
+    return scale, work, origin
 
 
-SCALE, WORK = _screen()
-px = lambda v: int(round(v * SCALE))  # piksele CSS -> fizyczne
+SCALE, WORK, ORIGIN = _screen()
+px = lambda v: int(round(v))  # piksele CSS = piksele logiczne pywebview
 DEFAULTS = {"width": min(px(1400), int(WORK[0] * .92)), "height": min(px(880), int(WORK[1] * .92)),
             "x": None, "y": None, "maximized": False,
             "interval": 1000, "window": 120, "view": "overview",
@@ -77,7 +80,7 @@ OVERLAY_TITLE = "Monitor Systemu - nakladka"
 OVERLAY_SIZES = {"panel": (px(212), px(86)), "bar": (px(372), px(28))}
 AUTOSTART_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_NAME = "MonitorSystemu"
-VERSION = "3.0.2"
+VERSION = "3.0.3"
 MIN_SIZE = (px(980), px(640))   # minimalny rozmiar pełnego widoku (pilnowany w resize_by)
 WINDOW_MIN = MIN_SIZE
 
@@ -461,8 +464,8 @@ class App:
         w, h = self.overlay_size()
         m = px(14)
         pos = self.s.get("overlay_pos", "tr")
-        x = m if pos[1] == "l" else WORK[0] - w - m
-        y = m if pos[0] == "t" else WORK[1] - h - m
+        x = ORIGIN[0] + (m if pos[1] == "l" else WORK[0] - w - m)
+        y = ORIGIN[1] + (m if pos[0] == "t" else WORK[1] - h - m)
         return x, y
 
     def place_overlay(self):
@@ -505,11 +508,20 @@ class App:
                 self._overlay_ready = True
                 bg.restore_foreground(prev)
             self.apply_overlay_shape()
+            threading.Thread(target=self._keep_overlay_on_screen, daemon=True).start()
         else:
             if not (self._overlay_ready and bg.show_no_activate(OVERLAY_TITLE, False)):
                 self.overlay.hide()
         if self.tray:
             self.tray.refresh()
+
+    def _keep_overlay_on_screen(self):
+        """Zabezpieczenie: nakładka poza ekranem (np. nietypowe skalowanie, odłączony monitor)
+        wraca do lewego górnego rogu ekranu głównego."""
+        time.sleep(1.0)
+        if self.overlay_on and not bg.on_screen(OVERLAY_TITLE):
+            self.overlay.move(ORIGIN[0] + px(14), ORIGIN[1] + px(14))
+            self.apply_overlay_shape()
 
     def toggle_overlay(self):
         self.set_overlay(not self.overlay_on)
