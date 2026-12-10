@@ -293,6 +293,14 @@ class Api:
     def minimize(self):
         self._window.minimize()
 
+    def begin_drag(self):
+        """Pasek tytułu: przesuwanie okna przekazane Windows (zamiast setek wywołań z JS)."""
+        if self._maximized:
+            return False
+        if not getattr(self, "_hwnd", 0):
+            self._hwnd = bg.own_window(APP_NAME)
+        return bg.begin_native_drag(self._hwnd)
+
     def toggle_maximize(self):
         if self._maximized:
             self._window.restore()

@@ -120,6 +120,55 @@ def show_no_activate(title, show=True):
     return True
 
 
+def own_window(title):
+    """Okno najwyższego poziomu o tym tytule należące do NASZEGO procesu (inne programy mogą mieć ten sam tytuł)."""
+    if not IS_WIN:
+        return 0
+    pid = os.getpid()
+    found = []
+    proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def cb(hwnd, _):
+        p = wintypes.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(p))
+        if p.value == pid:
+            buf = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, buf, 256)
+            if buf.value == title:
+                found.append(hwnd)
+                return False
+        return True
+    user32.EnumWindows(proto(cb), 0)
+    return found[0] if found else 0
+
+
+def begin_native_drag(hwnd):
+    """Przesuwanie okna bez ramki: osobny wątek śledzi kursor, dopóki lewy przycisk jest wciśnięty,
+    i przesuwa okno bezpośrednio przez Windows (SetWindowPos) - ok. 120 razy na sekundę,
+    bez przechodzenia przez stronę i JavaScript, więc płynnie nawet na słabym komputerze."""
+    if not IS_WIN or not hwnd:
+        return False
+    h = wintypes.HWND(hwnd)
+    pt, r = wintypes.POINT(), wintypes.RECT()
+    if not (user32.GetCursorPos(ctypes.byref(pt)) and user32.GetWindowRect(h, ctypes.byref(r))):
+        return False
+    dx, dy = pt.x - r.left, pt.y - r.top
+
+    def loop():
+        last = None
+        t_end = time.time() + 600
+        while user32.GetAsyncKeyState(0x01) & 0x8000 and time.time() < t_end:  # VK_LBUTTON
+            if user32.GetCursorPos(ctypes.byref(pt)):
+                pos = (pt.x - dx, pt.y - dy)
+                if pos != last:
+                    # SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS
+                    user32.SetWindowPos(h, None, pos[0], pos[1], 0, 0, 0x0001 | 0x0004 | 0x0010 | 0x4000)
+                    last = pos
+            time.sleep(0.008)
+    threading.Thread(target=loop, daemon=True, name="drag").start()
+    return True
+
+
 def on_screen(title):
     """True, jeśli okno leży choć częściowo na którymś monitorze (False też, gdy okna nie ma)."""
     hwnd = find_window(title)
