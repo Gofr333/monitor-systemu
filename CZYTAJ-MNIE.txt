@@ -1,0 +1,44 @@
+﻿MONITOR SYSTEMU - INSTALACJA
+============================
+
+1. Rozpakuj CAŁY plik ZIP
+   Prawy przycisk myszy na pliku ZIP > "Wyodrębnij wszystkie..." > "Wyodrębnij".
+   (Uruchomienie instalatora z wnętrza ZIP-a nie zadziała.)
+
+2. Uruchom Install.cmd
+   Kliknij dwukrotnie Install.cmd w rozpakowanym folderze.
+
+   Jeśli pojawi się niebieskie okno "System Windows ochronił ten komputer":
+   kliknij "Więcej informacji" > "Uruchom mimo to".
+   (Program nie ma płatnego podpisu cyfrowego - to normalne dla darmowych programów.)
+
+3. Zatwierdź okno "Kontrola konta użytkownika" przyciskiem "Tak"
+   Uprawnienia administratora są potrzebne tylko do instalacji w Program Files
+   i uruchomienia modułu pomiarowego (temperatury, FPS, SMART dysków).
+
+4. Gotowe
+   Aplikacja uruchomi się sama. Skróty "Monitor Systemu" są w menu Start i na pulpicie.
+   Rozpakowany folder i plik ZIP możesz teraz usunąć.
+
+AKTUALIZACJA: pobierz nową wersję i zrób to samo - stara wersja zostanie zastąpiona,
+ustawienia zostają.
+
+ODINSTALOWANIE: Ustawienia Windows > Aplikacje > Zainstalowane aplikacje > Monitor Systemu > Odinstaluj.
+
+SKRÓTY KLAWISZOWE: Ctrl+Shift+O - nakładka w grze (albo w Ustawieniach aplikacji / ikonie w zasobniku).
+
+Problemy i nowe wersje: https://github.com/Gofr333/monitor-systemu
+
+
+MONITOR SYSTEMU - INSTALLATION (English)
+========================================
+
+1. Extract the WHOLE ZIP file: right-click it > "Extract All..." > "Extract".
+2. Double-click Install.cmd in the extracted folder.
+   If you see "Windows protected your PC": click "More info" > "Run anyway".
+3. Click "Yes" in the User Account Control window.
+4. Done - the app starts by itself; shortcuts are in the Start menu and on the desktop.
+   You can delete the extracted folder and the ZIP afterwards.
+
+Update: download the new version and do the same. Your settings are kept.
+Uninstall: Windows Settings > Apps > Installed apps > Monitor Systemu > Uninstall.

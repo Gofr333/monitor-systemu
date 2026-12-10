@@ -14,6 +14,6 @@ $pkg = "release\MonitorSystemu-$ver"
 if (Test-Path release) { Remove-Item release -Recurse -Force }
 New-Item -ItemType Directory -Force $pkg | Out-Null
 Copy-Item dist\MonitorSystemu "$pkg\MonitorSystemu" -Recurse
-Copy-Item install.ps1, Zainstaluj.cmd, LICENSE, THIRD_PARTY_NOTICES.md $pkg
+Copy-Item install.ps1, Install.cmd, CZYTAJ-MNIE.txt, LICENSE, THIRD_PARTY_NOTICES.md $pkg
 Compress-Archive "$pkg\*" "release\MonitorSystemu-$ver.zip" -Force
 Write-Host "Gotowe: release\MonitorSystemu-$ver.zip" -ForegroundColor Green

@@ -31,6 +31,9 @@ button{font-family:var(--font)}
 .app{position:relative;z-index:1;height:100%;display:grid;grid-template-rows:42px 1fr;grid-template-columns:232px 1fr}
 .titlebar{grid-column:1/-1;display:flex;align-items:center;height:42px;padding-left:14px;border-bottom:1px solid var(--border);background:rgba(var(--bgr),.55);backdrop-filter:blur(20px)}
 .titlebar .drag{flex:1;align-self:stretch;display:flex;align-items:center;gap:10px;min-width:0}
+/* pasek tytułu przesuwa sam Windows (WebView2 app-region); przyciski i znaczek stanu klikalne */
+.titlebar .drag{app-region:drag;-webkit-app-region:drag}
+.titlebar .drag .pill,.titlebar button,.titlebar a,.titlebar input{app-region:no-drag;-webkit-app-region:no-drag}
 .brand{display:flex;align-items:center;gap:9px;font:600 13px var(--fontd);letter-spacing:.2px;white-space:nowrap}
 .brand svg{width:22px;height:22px;flex:none;filter:drop-shadow(0 0 8px color-mix(in srgb,var(--accent) 45%,transparent))}
 .brand small{font-weight:400;color:var(--dim)}

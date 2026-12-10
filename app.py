@@ -80,7 +80,7 @@ OVERLAY_TITLE = "Monitor Systemu - nakladka"
 OVERLAY_SIZES = {"panel": (px(212), px(86)), "bar": (px(372), px(28))}
 AUTOSTART_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_NAME = "MonitorSystemu"
-VERSION = "3.0.3"
+VERSION = "3.0.4"
 MIN_SIZE = (px(980), px(640))   # minimalny rozmiar pełnego widoku (pilnowany w resize_by)
 WINDOW_MIN = MIN_SIZE
 
@@ -302,6 +302,10 @@ class Api:
         return bg.begin_native_drag(self._hwnd)
 
     def toggle_maximize(self):
+        try:  # stan mógł zmienić sam Windows (dwuklik w pasek, przeciągnięcie do krawędzi)
+            self._maximized = str(self._window.native.WindowState) == "Maximized"
+        except Exception:
+            pass
         if self._maximized:
             self._window.restore()
         else:
@@ -563,9 +567,29 @@ class App:
                 self.place_overlay()
 
 
+def _enable_native_titlebar():
+    """Pasek tytułu jak w zwykłym oknie: CSS app-region:drag + obsługa w WebView2 (od wersji SDK 1.0.2420).
+    Windows sam przesuwa okno (płynnie, z przyciąganiem do krawędzi i dwuklikiem = maksymalizacja)."""
+    try:
+        from webview.platforms import edgechromium
+    except Exception:
+        return
+    orig = edgechromium.EdgeChrome.on_webview_ready
+
+    def on_ready(self, sender, args):
+        try:  # przed wczytaniem strony - ustawienie działa od następnej nawigacji
+            if args.IsSuccess:
+                sender.CoreWebView2.Settings.IsNonClientRegionSupportEnabled = True
+        except Exception:
+            pass  # starsze WebView2 - zostaje zapasowe przesuwanie z JS
+        orig(self, sender, args)
+    edgechromium.EdgeChrome.on_webview_ready = on_ready
+
+
 def main():
     if not bg.ensure_single_instance(APP_NAME):
         return
+    _enable_native_titlebar()
     settings = load_settings()
     bg.set_lang(settings.get("lang", "auto"))
     core.sampler()       # start próbkowania zanim okno się pojawi

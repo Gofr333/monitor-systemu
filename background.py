@@ -143,7 +143,7 @@ def own_window(title):
 
 
 def begin_native_drag(hwnd):
-    """Przesuwanie okna bez ramki: osobny wątek śledzi kursor, dopóki lewy przycisk jest wciśnięty,
+    """Zapasowe przesuwanie okna (gdy WebView2 nie obsługuje app-region): osobny wątek śledzi kursor, dopóki lewy przycisk jest wciśnięty,
     i przesuwa okno bezpośrednio przez Windows (SetWindowPos) - ok. 120 razy na sekundę,
     bez przechodzenia przez stronę i JavaScript, więc płynnie nawet na słabym komputerze."""
     if not IS_WIN or not hwnd:

@@ -15,6 +15,20 @@ if (-not $admin) {
   exit
 }
 
+# błąd: pokaż komunikat i zaczekaj, zamiast zamknąć okno bez słowa
+trap {
+  Write-Host ''
+  Write-Host "Instalacja nie powiodła się / Installation failed:" -ForegroundColor Red
+  Write-Host "  $_" -ForegroundColor Red
+  Write-Host ''
+  Read-Host 'Naciśnij Enter, aby zamknąć / Press Enter to close' | Out-Null
+  exit 1
+}
+$Host.UI.RawUI.WindowTitle = 'Monitor Systemu - instalacja'
+Write-Host ''
+Write-Host '  Monitor Systemu - instalacja' -ForegroundColor Cyan
+Write-Host ''
+
 $dest     = Join-Path $env:ProgramFiles 'MonitorSystemu'
 $exe      = Join-Path $dest 'MonitorSystemu.exe'
 $taskPath = '\MonitorSystemu\'
@@ -112,8 +126,12 @@ Write-Host "Moduł pomiarowy uruchomiony." -ForegroundColor Green
 
 if (-not $SensorsOnly) {
   Write-Host "Zainstalowano: $exe" -ForegroundColor Green
+  Write-Host 'Skróty: menu Start i pulpit ("Monitor Systemu").'
   Write-Host 'Odinstalowanie: Ustawienia > Aplikacje > Zainstalowane aplikacje > Monitor Systemu.'
+  Write-Host ''
+  Write-Host 'Gotowe! Uruchamiam aplikację... / Done! Starting the app...' -ForegroundColor Green
   if (-not $NoLaunch) {
+    Start-Sleep 3
     # aplikację uruchamiamy BEZ uprawnień administratora (jako zwykły użytkownik, przez Eksploratora)
     Start-Process explorer.exe -ArgumentList "`"$exe`""
   }

@@ -6,14 +6,37 @@ i kontrola zabezpieczeń. Interfejs po polsku, angielsku, niemiecku i hiszpańsk
 
 ## Pobieranie i instalacja
 
-1. Wejdź w **[Releases](../../releases/latest)** i pobierz `MonitorSystemu-<wersja>.zip`.
-2. Rozpakuj ZIP (instalator nie zadziała z wnętrza archiwum).
-3. Kliknij dwukrotnie **`Zainstaluj.cmd`** i zatwierdź okno Windows (UAC).
+**[⬇ Pobierz najnowszą wersję](../../releases/latest)** — w sekcji *Assets* kliknij `MonitorSystemu-<wersja>.zip`.
 
-Program nie ma podpisu cyfrowego, więc Windows może pokazać okno „System Windows ochronił ten
-komputer” → **Więcej informacji** → **Uruchom mimo to**.
+| Krok | Co zrobić |
+|---|---|
+| 1 | **Rozpakuj cały ZIP**: prawy przycisk myszy → *Wyodrębnij wszystkie…* → *Wyodrębnij*. Instalator nie zadziała z wnętrza archiwum. |
+| 2 | W rozpakowanym folderze kliknij dwukrotnie **`Install.cmd`**. |
+| 3 | Jeśli pojawi się okno *„System Windows ochronił ten komputer”* → **Więcej informacji** → **Uruchom mimo to** (program nie ma płatnego podpisu cyfrowego). |
+| 4 | W oknie *Kontrola konta użytkownika* kliknij **Tak**. |
+| 5 | Gotowe: aplikacja uruchomi się sama, skróty są w menu Start i na pulpicie. Folder i ZIP możesz usunąć. |
 
-Odinstalowanie: *Ustawienia → Aplikacje → Zainstalowane aplikacje → Monitor Systemu*.
+W paczce jest też `CZYTAJ-MNIE.txt` z tą samą instrukcją (po polsku i angielsku).
+
+- **Aktualizacja** — pobierz nową wersję i zrób to samo; stara wersja zostanie zastąpiona, ustawienia zostają.
+- **Odinstalowanie** — *Ustawienia Windows → Aplikacje → Zainstalowane aplikacje → Monitor Systemu → Odinstaluj*.
+- **Nakładka w grze** — `Ctrl+Shift+O`.
+
+**Po co uprawnienia administratora?** Tylko przy instalacji: program trafia do `Program Files`, a moduł
+pomiarowy (temperatury, FPS, SMART) zostaje zarejestrowany jako zadanie systemowe. Samo okno aplikacji
+działa potem ze zwykłymi uprawnieniami.
+
+### Co jest w paczce
+
+```
+MonitorSystemu-<wersja>.zip
+├─ Install.cmd            ← uruchom to
+├─ CZYTAJ-MNIE.txt        instrukcja instalacji
+├─ install.ps1            instalator (wywoływany przez Install.cmd)
+├─ MonitorSystemu\        pliki programu
+├─ LICENSE
+└─ THIRD_PARTY_NOTICES.md
+```
 
 ## Wymagania
 
