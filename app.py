@@ -77,7 +77,7 @@ OVERLAY_TITLE = "Monitor Systemu - nakladka"
 OVERLAY_SIZES = {"panel": (px(212), px(86)), "bar": (px(372), px(28))}
 AUTOSTART_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_NAME = "MonitorSystemu"
-VERSION = "3.0.1"
+VERSION = "3.0.2"
 MIN_SIZE = (px(980), px(640))   # minimalny rozmiar pełnego widoku (pilnowany w resize_by)
 WINDOW_MIN = MIN_SIZE
 

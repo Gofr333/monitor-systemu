@@ -1824,7 +1824,14 @@ async function start(){
 }
 let started=false; const go=()=>{ if(!started){ started=true; start(); } };
 if(window.pywebview && window.pywebview.api && window.pywebview.api.get_stats) go();
-else { addEventListener('pywebviewready',go); setTimeout(()=>{ if(!window.pywebview) go(); },600); }
+else {
+  addEventListener('pywebviewready',go);
+  // W oknie aplikacji (WebView2) zawsze czekamy na połączenie z Pythonem - na wolnym komputerze
+  // może to trwać kilka sekund. Tryb podglądu (bez przycisków okna) tylko w zwykłej przeglądarce.
+  const inApp = !!(window.chrome && window.chrome.webview);
+  if(inApp){ const iv=setInterval(()=>{ if(window.pywebview&&window.pywebview.api&&window.pywebview.api.get_stats){ clearInterval(iv); go(); } },250); }
+  else setTimeout(()=>{ if(!window.pywebview) go(); },600);
+}
 </script>
 </body>
 </html>
