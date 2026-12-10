@@ -1156,7 +1156,8 @@ let FG='255,255,255';
 const COL = {}; ['cpu','cpu2','ram','ram2','gpu','gpu2','temp','temp2','down','up','rd','wr','pow','ok','warn','bad','info','dim','muted'].forEach(k=>COL[k]=V('--'+k));
 function fmtB(b,d=1){ if(b==null||isNaN(b)) return '—'; const u=['B','KB','MB','GB','TB']; let i=0; while(Math.abs(b)>=1024&&i<u.length-1){b/=1024;i++} return (i?b.toFixed(b>=100?0:d):Math.round(b))+' '+u[i]; }
 const fmtR = b => fmtB(b)+'/s';
-const pct = v => v==null?'—':(+v).toFixed(v<10?1:0)+'%';
+const pct = v => v==null||!isFinite(v)?'—':(+v).toFixed(v<10?1:0)+'%';
+const vramPct = g => g && g.mem_total>0 && g.mem_used!=null ? Math.min(100, g.mem_used/g.mem_total*100) : null;
 function fmtDur(s){ s=Math.floor(s); const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60); return (d?d+' d ':'')+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); }
 function level(v,w=70,b=90){ return v==null?null:v>=b?COL.bad:v>=w?COL.warn:null; }
 function hexA(hex,a){ const n=parseInt(hex.slice(1),16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
@@ -1222,7 +1223,7 @@ function resetHistory(){ H.t.length=0; KEYS.forEach(k=>H[k].length=0); H.cores=[
 resetHistory();
 function metrics(d){ const g=d.gpus&&d.gpus[0];
   return {cpu:d.cpu.total, ram:d.mem.percent, swap:d.swap.percent, gpu:g?.util, gtemp:g?.temp, gpow:g?.power,
-    gpowpct:g&&g.power_limit?g.power/g.power_limit*100:null, vram:g?g.mem_used*1048576:null, vrampct:g&&g.mem_total?g.mem_used/g.mem_total*100:null,
+    gpowpct:g&&g.power_limit?g.power/g.power_limit*100:null, vram:g?g.mem_used*1048576:null, vrampct:vramPct(g),
     gclk:g?.clock, gmclk:g?.mem_clock, memctl:g?.mem_util, down:d.net.down, up:d.net.up, rd:d.disk.read, wr:d.disk.write, freq:d.cpu.freq}; }
 function pushH(d){
   const v=metrics(d);
@@ -1384,8 +1385,8 @@ function analyze(d, I){
     else if(g.temp>=S.thr_gtemp) add({id:'gtemp',cat:'temp',sev:'warn',icon:'temp',title:'Wysoka temperatura karty graficznej',metric:g.temp+' °C',ml:'temperatura',desc:`Karta przekroczyła Twój próg ${S.thr_gtemp} °C. Pod obciążeniem w grach to bywa normalne, ale warto zadbać o chłodzenie i czystość obudowy.`,acts:[]});
     else if(g.temp!=null) pass('Temperatura karty graficznej', `${g.temp} °C (próg ${S.thr_gtemp} °C)`);
     if(g.fan===0 && g.temp>=65) add({id:'fan',cat:'temp',sev:'info',icon:'fan',title:'Wentylatory karty stoją przy wyższej temperaturze',metric:'0%',ml:'wentylator',desc:'Wiele kart wyłącza wentylatory poniżej pewnej temperatury (tryb pasywny). Jeśli temperatura dalej rośnie, a wentylatory się nie kręcą — sprawdź krzywą wentylatorów.',acts:[]});
-    const vp=g.mem_used/g.mem_total*100;
-    if(vp>=92) add({id:'vram',cat:'perf',sev:'warn',icon:'gpu',title:'Prawie pełna pamięć karty graficznej',metric:pct(vp),ml:'VRAM',desc:`Zajęte ${fmtB(g.mem_used*1048576)} z ${fmtB(g.mem_total*1048576,0)}. W grach może to powodować przycięcia — obniż jakość tekstur albo zamknij inne programy korzystające z GPU (przeglądarka, nagrywanie).`,acts:[['Ustawienia grafiki','graphics']]});
+    const vp=vramPct(g);
+    if(vp!=null&&vp>=92) add({id:'vram',cat:'perf',sev:'warn',icon:'gpu',title:'Prawie pełna pamięć karty graficznej',metric:pct(vp),ml:'VRAM',desc:`Zajęte ${fmtB(g.mem_used*1048576)} z ${fmtB(g.mem_total*1048576,0)}. W grach może to powodować przycięcia — obniż jakość tekstur albo zamknij inne programy korzystające z GPU (przeglądarka, nagrywanie).`,acts:[['Ustawienia grafiki','graphics']]});
     else pass('Pamięć VRAM', `${pct(vp)} zajęte`);
   }
   // disks
@@ -1549,7 +1550,7 @@ async function saveReport(){
 <h1>Raport o komputerze ${esc(I.hostname)}</h1><div class="sub">${now.toLocaleString(I18N.locale)} · Monitor Systemu ${esc(S.version)}</div>
 <h2>Kondycja</h2><div class="card score"><b>${A.score}/100</b><div><strong>${grade(A.score)[0]}</strong><br><span class="sub">${A.issues.length} zaleceń · ${A.ok.length} testów zaliczonych</span></div></div>
 ${A.issues.map(x=>`<div class="card rec" style="--c:${sevc[x.sev]}"><b>${esc(x.title)} ${x.metric!==''?'— '+esc(x.metric):''}</b>${esc(x.desc)}<div>${(x.tags||[]).map(([a,b])=>`<span class="tag">${esc(a)} ${esc(b)}</span>`).join('')}</div></div>`).join('')}
-<h2>Sprzęt i system</h2><div class="card"><table>${row('System',I.os)}${row('Procesor',`${I.cpu} (${I.cores} rdzeni / ${I.threads} wątków)`)}${row('Pamięć RAM',fmtB(d.mem.total,0))}${g?row('Karta graficzna',`${g.name} · ${fmtB(g.mem_total*1048576,0)} VRAM`):''}${S.ins?.driver?row('Sterownik NVIDIA',S.ins.driver):''}${row('Czas pracy',fmtDur(d.uptime))}${S.ins?.power_plan?row('Plan zasilania',S.ins.power_plan):''}</table></div>
+<h2>Sprzęt i system</h2><div class="card"><table>${row('System',I.os)}${row('Procesor',`${I.cpu} (${I.cores} rdzeni / ${I.threads} wątków)`)}${row('Pamięć RAM',fmtB(d.mem.total,0))}${g?row('Karta graficzna',`${g.name||'GPU'}${g.mem_total>0?' · '+fmtB(g.mem_total*1048576,0)+' VRAM':''}`):''}${S.ins?.driver?row('Sterownik NVIDIA',S.ins.driver):''}${row('Czas pracy',fmtDur(d.uptime))}${S.ins?.power_plan?row('Plan zasilania',S.ins.power_plan):''}</table></div>
 <h2>Bieżące parametry</h2><div class="card"><table>${row('Obciążenie CPU',pct(d.cpu.total))}${cpuT(d)!=null?row('Temperatura CPU',Math.round(cpuT(d))+' °C'):''}${row('Pamięć RAM',`${pct(d.mem.percent)} (${fmtB(d.mem.used)} z ${fmtB(d.mem.total,0)})`)}${g?row('GPU',[pct(g.util),g.temp!=null?g.temp+' °C':'',g.power!=null?Math.round(g.power)+' W':''].filter(Boolean).join(' · '))+row('VRAM',`${fmtB(g.mem_used*1048576)} z ${fmtB(g.mem_total*1048576,0)}`):''}${d.disk.parts.map(p=>row('Dysk '+p.mount,`${fmtB(p.free)} wolne z ${fmtB(p.total)} (${p.percent.toFixed(0)}% zajęte)`)).join('')}</table></div>
 ${(S.ins?.disks?.disks||[]).length?`<h2>Dyski</h2><div class="card"><table>${S.ins.disks.disks.map(k=>row(k.name,[k.health,k.temp!=null?k.temp+' °C':'',k.wear!=null?'zużycie '+k.wear+'%':'',k.hours!=null?k.hours+' h pracy':''].filter(Boolean).join(' · '))).join('')}</table></div>`:''}
 <h2>Najbardziej obciążające procesy</h2><div class="card"><table>${(d.procs?.by_cpu||[]).slice(0,10).map(p=>row(p.name,`${pct(p.cpu)} CPU · ${fmtB(p.mem)}`)).join('')}</table></div>
@@ -1562,12 +1563,12 @@ ${(S.ins?.disks?.disks||[]).length?`<h2>Dyski</h2><div class="card"><table>${S.i
 
 /* ================= czujniki rozszerzone ================= */
 const U = (v,suf) => v==null||isNaN(v) ? '—' : Math.round(v)+suf;
-const cpuT = d => (d&&d.hx&&d.hx.cpu&&d.hx.cpu.status==='ok') ? d.hx.cpu.temp : null;
+const cpuT = d => (d&&d.hx&&d.hx.cpu&&d.hx.cpu.status==='ok'&&isFinite(d.hx.cpu.temp)&&d.hx.cpu.temp!=null) ? d.hx.cpu.temp : null;
 const fpsOf = d => (d&&d.hx&&d.hx.fps&&d.hx.fps.fps!=null) ? d.hx.fps : null;
 const HX_TXT = {service:'moduł pomiarowy nie działa', admin:'wymaga administratora', driver:'brak sterownika PawnIO', nodata:'czujnik nie zwraca danych', error:'błąd uruchomienia', missing:'brak PresentMon', starting:'uruchamianie…', unsupported:'niedostępne', ok:'działa'};
 function cpuTempStats(d){
   const c=d.hx&&d.hx.cpu; if(!c) return '';
-  if(c.status==='ok') return stat('Temperatura',Math.round(c.temp),' °C')+(c.power!=null?stat('Pobór mocy',Math.round(c.power),' W'):'');
+  if(c.status==='ok') return (cpuT(d)!=null?stat('Temperatura',Math.round(c.temp),' °C'):stat('Temperatura','—',''))+(c.power!=null&&isFinite(c.power)?stat('Pobór mocy',Math.round(c.power),' W'):'');
   return stat('Temperatura','—',' '+(HX_TXT[c.status]||''));
 }
 function renderHx(){
@@ -1619,8 +1620,9 @@ function render(d){
     setText('oCpuN',(I.cpu||'CPU').replace(/ \d+-Core Processor/,'')); setText('oCpuF',d.cpu.freq?(d.cpu.freq/1000).toFixed(2)+' GHz':'—'); const ct=cpuT(d); if(ct!=null){ setText('oCpuML','Temperatura'); setText('oCpuM',Math.round(ct)+' °C'); } else { setText('oCpuML','Maks. wątek'); setText('oCpuM',Math.round(Math.max(...d.cpu.cores))+'%'); }
     G.ram.set(d.mem.percent, Math.round(d.mem.percent),'%',level(d.mem.percent,S.thr_ram,93));
     setText('oRamN',fmtB(d.mem.total,0)); setText('oRamU',fmtB(d.mem.used)); setText('oRamA',fmtB(d.mem.available));
-    if(g){ G.gpu.set(g.util,Math.round(g.util),'%',level(g.util)); setText('oGpuN',g.name.replace(/NVIDIA |GeForce |AMD |Radeon\(TM\) |Intel\(R\) /g,'')); setText('oGpuT',U(g.temp,' °C')); setText('oGpuP',U(g.power,' W'));
-      const vp=g.mem_used/g.mem_total*100; G.vram.set(vp,Math.round(vp),'%',level(vp,85,95)); setText('oVramN',fmtB(g.mem_total*1048576,0)); setText('oVramU',fmtB(g.mem_used*1048576)); setText('oVramF',fmtB((g.mem_total-g.mem_used)*1048576)); }
+    if(g){ G.gpu.set(g.util,Math.round(g.util),'%',level(g.util)); setText('oGpuN',(g.name||'GPU').replace(/NVIDIA |GeForce |AMD |Radeon\(TM\) |Intel\(R\) /g,'')); setText('oGpuT',U(g.temp,' °C')); setText('oGpuP',U(g.power,' W'));
+      const vp=vramPct(g); if(vp!=null) G.vram.set(vp,Math.round(vp),'%',level(vp,85,95)); else G.vram.set(0,'—','',null);
+      setText('oVramN',g.mem_total>0?fmtB(g.mem_total*1048576,0):'—'); setText('oVramU',g.mem_used!=null?fmtB(g.mem_used*1048576):'—'); setText('oVramF',vp!=null?fmtB((g.mem_total-g.mem_used)*1048576):'—'); }
     else { setText('oGpuN','nie wykryto'); setText('oVramN','—'); }
     setText('lo1',pct(d.cpu.total)); setText('lo2',g?pct(g.util):'—'); setText('lo3',pct(d.mem.percent));
     setText('ln1',fmtR(d.net.down)); setText('ln2',fmtR(d.net.up)); setText('ovNetX','szczyt ↓ '+fmtR(PEAK.down));
@@ -1645,14 +1647,14 @@ function render(d){
   else if(v==='gpu'){
     if(!g){ $('gpuBody').innerHTML='<div class="card empty">Nie wykryto karty graficznej.</div>'; }
     else{
-      setText('gpuSub',`${g.name} · ${fmtB(g.mem_total*1048576,0)} VRAM`);
+      setText('gpuSub',`${g.name||'GPU'}${g.mem_total>0?' · '+fmtB(g.mem_total*1048576,0)+' VRAM':''}`);
       G.gUtil.set(g.util,Math.round(g.util),'%',level(g.util)); setText('gMemCtl',g.mem_util!=null?pct(g.mem_util):'—'); setText('gDrv',S.ins?.driver||'—');
       if(g.temp!=null) G.gTemp.set(g.temp/95*100,g.temp,'°',g.temp>=S.thr_gtemp+7?COL.bad:g.temp>=S.thr_gtemp?COL.warn:null); else G.gTemp.set(0,'—','',null); setText('gFan',U(g.fan,'%')); setText('gTmax',PEAK.gtemp?PEAK.gtemp+' °C':'—');
       if(g.power!=null) G.gPow.set(g.power_limit?g.power/g.power_limit*100:0,Math.round(g.power),'W'); else G.gPow.set(0,'—','',null); setText('gPlim',U(g.power_limit,' W')); setText('gPmax',PEAK.gpow?Math.round(PEAK.gpow)+' W':'—');
-      const vp=g.mem_used/g.mem_total*100; G.gVram.set(vp,Math.round(vp),'%',level(vp,85,95)); setText('gVu',fmtB(g.mem_used*1048576)); setText('gVt',fmtB(g.mem_total*1048576));
+      const vp=vramPct(g); if(vp!=null) G.gVram.set(vp,Math.round(vp),'%',level(vp,85,95)); else G.gVram.set(0,'—','',null); setText('gVu',g.mem_used!=null?fmtB(g.mem_used*1048576):'—'); setText('gVt',g.mem_total>0?fmtB(g.mem_total*1048576):'—');
       setText('lg1',pct(g.util)); setText('lg2',U(g.temp,' °C')); setText('lg3',U(g.power,' W')); setText('lk1',U(g.clock,' MHz')); setText('lk2',U(g.mem_clock,' MHz')); setText('lv1',fmtB(g.mem_used*1048576));
       setText('gpuX',g.clock!=null?`rdzeń ${g.clock}${g.clock_max?'/'+g.clock_max:''} MHz`:(g.source==='windows'?'dane z liczników Windows':''));
-      { const f=fpsOf(d); setText('gpuSub',`${g.name} · ${fmtB(g.mem_total*1048576,0)} VRAM`+(f?` · ${f.fps} FPS${f.low1?' (1% low '+f.low1+')':''} w ${f.app.replace(/\.exe$/i,'')}`:'')); }
+      { const f=fpsOf(d); setText('gpuSub',`${g.name||'GPU'}${g.mem_total>0?' · '+fmtB(g.mem_total*1048576,0)+' VRAM':''}`+(f?` · ${f.fps} FPS${f.low1?' (1% low '+f.low1+')':''} w ${f.app.replace(/\.exe$/i,'')}`:'')); }
     }
   }
   else if(v==='mem'){
@@ -1697,7 +1699,7 @@ function renderProcTable(d){
   const map=new Map(); [...d.procs.by_cpu,...d.procs.by_mem].forEach(p=>map.set(p.name.toLowerCase(),p));
   let rows=[...map.values()]; const q=S.q.trim().toLowerCase(); if(q) rows=rows.filter(p=>p.name.toLowerCase().includes(q));
   const k=S.procSort, dir=S.procDir; rows.sort((a,b)=> k==='name'? dir*a.name.localeCompare(b.name,'pl') : dir*(a[k]-b[k]) || b.mem-a.mem );
-  setText('procSub',`${d.procs.count} procesów · pokazano najbardziej obciążające`);
+  setText('procSub',`${d.procs.count??'—'} procesów · pokazano najbardziej obciążające`);
   $('ptb').innerHTML = rows.map(p=>{ const name=p.name.replace(/\.exe$/i,''); const mp=p.mem/d.mem.total*100;
     return `<tr><td class="nm"><div class="cell"><div class="avatar" style="width:26px;height:26px;border-radius:8px;font-size:11px;background:${avatarColor(name)}">${esc(name.slice(0,2).toUpperCase())}</div><span>${esc(p.name)}</span></div></td>
     <td class="n num cnt">${p.count}</td><td class="n num"><span class="mb"><i style="width:${Math.min(p.cpu,100)}%;background:${level(p.cpu,30,60)||COL.cpu}"></i></span>${pct(p.cpu)}</td>

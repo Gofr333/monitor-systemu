@@ -6,7 +6,7 @@
    (Uruchomienie instalatora z wnętrza ZIP-a nie zadziała.)
 
 2. Uruchom Install.cmd
-   Kliknij dwukrotnie Install.cmd w rozpakowanym folderze.
+   Wejdź do rozpakowanego folderu MonitorSystemu-<wersja> i kliknij dwukrotnie Install.cmd.
 
    Jeśli pojawi się niebieskie okno "System Windows ochronił ten komputer":
    kliknij "Więcej informacji" > "Uruchom mimo to".
@@ -34,7 +34,7 @@ MONITOR SYSTEMU - INSTALLATION (English)
 ========================================
 
 1. Extract the WHOLE ZIP file: right-click it > "Extract All..." > "Extract".
-2. Double-click Install.cmd in the extracted folder.
+2. Open the extracted MonitorSystemu-<version> folder and double-click Install.cmd.
    If you see "Windows protected your PC": click "More info" > "Run anyway".
 3. Click "Yes" in the User Account Control window.
 4. Done - the app starts by itself; shortcuts are in the Start menu and on the desktop.

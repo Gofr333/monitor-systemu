@@ -11,7 +11,7 @@ i kontrola zabezpieczeń. Interfejs po polsku, angielsku, niemiecku i hiszpańsk
 | Krok | Co zrobić |
 |---|---|
 | 1 | **Rozpakuj cały ZIP**: prawy przycisk myszy → *Wyodrębnij wszystkie…* → *Wyodrębnij*. Instalator nie zadziała z wnętrza archiwum. |
-| 2 | W rozpakowanym folderze kliknij dwukrotnie **`Install.cmd`**. |
+| 2 | Wejdź do folderu **`MonitorSystemu-<wersja>`** i kliknij dwukrotnie **`Install.cmd`**. |
 | 3 | Jeśli pojawi się okno *„System Windows ochronił ten komputer”* → **Więcej informacji** → **Uruchom mimo to** (program nie ma płatnego podpisu cyfrowego). |
 | 4 | W oknie *Kontrola konta użytkownika* kliknij **Tak**. |
 | 5 | Gotowe: aplikacja uruchomi się sama, skróty są w menu Start i na pulpicie. Folder i ZIP możesz usunąć. |
@@ -30,18 +30,24 @@ działa potem ze zwykłymi uprawnieniami.
 
 ```
 MonitorSystemu-<wersja>.zip
-├─ Install.cmd            ← uruchom to
-├─ CZYTAJ-MNIE.txt        instrukcja instalacji
-├─ install.ps1            instalator (wywoływany przez Install.cmd)
-├─ MonitorSystemu\        pliki programu
-├─ LICENSE
-└─ THIRD_PARTY_NOTICES.md
+└─ MonitorSystemu-<wersja>\     ← wszystko w jednym folderze
+   ├─ Install.cmd            ← uruchom to
+   ├─ CZYTAJ-MNIE.txt        instrukcja instalacji
+   ├─ install.ps1            instalator (wywoływany przez Install.cmd)
+   ├─ MonitorSystemu\        pliki programu
+   ├─ LICENSE
+   └─ THIRD_PARTY_NOTICES.md
 ```
+
+Instalator sam sprawdza, czy komputer spełnia wymagania (64-bitowy Windows 10 1809+ / 11, .NET Framework 4.7.2+),
+a gdy brakuje **WebView2** (silnika okna — dotyczy głównie starszych Windows 10), pobiera go od Microsoftu
+(po sprawdzeniu podpisu cyfrowego) i instaluje.
 
 ## Wymagania
 
 - Windows 10 lub 11, 64-bit
-- WebView2 Runtime (wbudowany w Windows 11, prawie zawsze obecny w Windows 10)
+- Windows 10 w wersji 1809 lub nowszej
+- WebView2 Runtime (wbudowany w Windows 11; jeśli go brakuje, instalator doinstaluje go sam)
 
 ## Co działa na jakim sprzęcie
 

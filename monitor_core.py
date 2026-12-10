@@ -1,4 +1,5 @@
 """Rdzeń: zbieranie parametrów komputera (psutil + nvidia-smi). Tylko odczyt."""
+import collections
 import os
 import platform
 import shutil
@@ -48,7 +49,7 @@ def os_name():
 
 
 def static_info():
-    freq = psutil.cpu_freq()
+    freq = _safe(psutil.cpu_freq, None)
     return {
         "hostname": socket.gethostname(),
         "os": os_name(),
@@ -110,6 +111,17 @@ def read_nvidia():
 
 
 # ---------------------------------------------------------------- próbkowanie
+_NO_SWAP = collections.namedtuple("swap", "total used free percent sin sout")(0, 0, 0, 0.0, 0, 0)
+
+
+def _safe(fn, default):
+    try:
+        return fn()
+    except Exception:
+        return default
+
+
+
 class Sampler(threading.Thread):
     def __init__(self, interval=1.0):
         super().__init__(daemon=True)
@@ -118,8 +130,8 @@ class Sampler(threading.Thread):
         self.data = {}
         self.gpus = []
         self.procs = []
-        self._last_net = psutil.net_io_counters(pernic=True)
-        self._last_disk = psutil.disk_io_counters()
+        self._last_net = _safe(lambda: psutil.net_io_counters(pernic=True), {}) or {}
+        self._last_disk = _safe(psutil.disk_io_counters, None)
         self._last_t = time.time()
         self._tick = 0
         self.gpu_ready = threading.Event()
@@ -177,14 +189,16 @@ class Sampler(threading.Thread):
         dt = max(now - self._last_t, 1e-3)
         self._last_t = now
 
-        per_core = psutil.cpu_percent(percpu=True)
-        freq = psutil.cpu_freq()
+        # Każda część osobno: jeśli na danym komputerze zawiedzie jedno zapytanie (np. wyłączone
+        # liczniki dysków, nietypowa karta sieciowa), reszta pomiarów nadal działa.
+        per_core = _safe(lambda: psutil.cpu_percent(percpu=True), None) or [0.0] * (psutil.cpu_count() or 1)
+        freq = _safe(psutil.cpu_freq, None)
         vm = psutil.virtual_memory()
-        sw = psutil.swap_memory()
+        sw = _safe(psutil.swap_memory, None) or _NO_SWAP
 
         # sieć
-        net_now = psutil.net_io_counters(pernic=True)
-        stats = psutil.net_if_stats()
+        net_now = _safe(lambda: psutil.net_io_counters(pernic=True), {}) or {}
+        stats = _safe(psutil.net_if_stats, {}) or {}
         ifaces, up, down = [], 0.0, 0.0
         for name, c in net_now.items():
             prev = self._last_net.get(name)
@@ -202,14 +216,14 @@ class Sampler(threading.Thread):
         ifaces.sort(key=lambda i: i["sent"] + i["recv"], reverse=True)
 
         # dyski
-        dio = psutil.disk_io_counters()
+        dio = _safe(psutil.disk_io_counters, None)
         rd = wr = 0.0
         if dio and self._last_disk:
             rd = max(dio.read_bytes - self._last_disk.read_bytes, 0) / dt
             wr = max(dio.write_bytes - self._last_disk.write_bytes, 0) / dt
         self._last_disk = dio
         disks = []
-        for part in psutil.disk_partitions(all=False):
+        for part in _safe(lambda: psutil.disk_partitions(all=False), []):
             if "cdrom" in part.opts or not part.fstype:
                 continue
             try:

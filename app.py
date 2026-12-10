@@ -80,7 +80,7 @@ OVERLAY_TITLE = "Monitor Systemu - nakladka"
 OVERLAY_SIZES = {"panel": (px(212), px(86)), "bar": (px(372), px(28))}
 AUTOSTART_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_NAME = "MonitorSystemu"
-VERSION = "3.0.4"
+VERSION = "3.0.5"
 MIN_SIZE = (px(980), px(640))   # minimalny rozmiar pełnego widoku (pilnowany w resize_by)
 WINDOW_MIN = MIN_SIZE
 
@@ -567,6 +567,25 @@ class App:
                 self.place_overlay()
 
 
+def _webview2_ok():
+    """Czy jest Microsoft Edge WebView2 Runtime (silnik okna). Bez niego pywebview przełączyłby się
+    na stary silnik Internet Explorera, w którym interfejs się nie wyświetla."""
+    if os.name != "nt":
+        return True
+    import winreg
+    key = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    for hive, path in ((winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\" + key),
+                       (winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\" + key),
+                       (winreg.HKEY_CURRENT_USER, "SOFTWARE\\" + key)):
+        try:
+            v = winreg.QueryValueEx(winreg.OpenKey(hive, path), "pv")[0]
+            if v and v != "0.0.0.0":
+                return True
+        except OSError:
+            pass
+    return False
+
+
 def _enable_native_titlebar():
     """Pasek tytułu jak w zwykłym oknie: CSS app-region:drag + obsługa w WebView2 (od wersji SDK 1.0.2420).
     Windows sam przesuwa okno (płynnie, z przyciąganiem do krawędzi i dwuklikiem = maksymalizacja)."""
@@ -588,6 +607,16 @@ def _enable_native_titlebar():
 
 def main():
     if not bg.ensure_single_instance(APP_NAME):
+        return
+    if not _webview2_ok():
+        import ctypes
+        import webbrowser
+        ctypes.windll.user32.MessageBoxW(
+            None, "Brakuje Microsoft Edge WebView2 Runtime - silnika, w którym działa okno aplikacji.\n"
+                  "Otworzę stronę Microsoftu: pobierz \"Evergreen Bootstrapper\", zainstaluj i uruchom aplikację ponownie.\n\n"
+                  "Microsoft Edge WebView2 Runtime is missing. Download the \"Evergreen Bootstrapper\" from the page "
+                  "that opens, install it and start the app again.", APP_NAME, 0x30)
+        webbrowser.open("https://developer.microsoft.com/microsoft-edge/webview2/")
         return
     _enable_native_titlebar()
     settings = load_settings()
@@ -614,7 +643,7 @@ def main():
                                         frameless=True, easy_drag=False, on_top=True, hidden=True, focus=False, min_size=(8, 8),
                                         transparent=False, background_color="#0c1020", text_select=False,
                                         resizable=False)
-    webview.start(app.started, debug="--debug" in sys.argv, private_mode=True)
+    webview.start(app.started, gui="edgechromium", debug="--debug" in sys.argv, private_mode=True)
 
 
 if __name__ == "__main__":

@@ -59,6 +59,44 @@ if ($Uninstall) {
   exit
 }
 
+# ---- sprawdzenie środowiska (zanim cokolwiek zmienimy)
+function Get-WebView2Version {
+  $id = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+  foreach ($k in "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$id",
+                 "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$id",
+                 "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$id") {
+    $v = (Get-ItemProperty $k -Name pv -ErrorAction SilentlyContinue).pv
+    if ($v -and $v -ne '0.0.0.0') { return $v }
+  }
+  return $null
+}
+if (-not $SensorsOnly -and -not $Uninstall) {
+  if (-not [Environment]::Is64BitOperatingSystem) { throw 'Monitor Systemu wymaga 64-bitowego Windows 10 lub 11.' }
+  if ([Environment]::OSVersion.Version.Build -lt 17763) { throw 'Monitor Systemu wymaga Windows 10 w wersji 1809 lub nowszej (albo Windows 11). Zaktualizuj system.' }
+  $net = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' -Name Release -ErrorAction SilentlyContinue).Release
+  if (-not $net -or $net -lt 461808) { throw 'Brak .NET Framework 4.7.2 lub nowszego - zainstaluj go z Windows Update.' }
+
+  if (-not (Get-WebView2Version)) {
+    Write-Host 'Brakuje Microsoft Edge WebView2 Runtime (silnik okna aplikacji).' -ForegroundColor Yellow
+    Write-Host 'Pobieram go od Microsoftu i instaluję...'
+    $wv = Join-Path $env:TEMP 'MicrosoftEdgeWebview2Setup.exe'
+    try {
+      [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+      Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $wv -UseBasicParsing
+      $sig = Get-AuthenticodeSignature $wv
+      if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'zły podpis pliku' }
+      Start-Process $wv -ArgumentList '/silent', '/install' -Wait
+    } catch {
+      Write-Host "Nie udało się zainstalować WebView2 automatycznie ($_)." -ForegroundColor Yellow
+    } finally { Remove-Item $wv -Force -ErrorAction SilentlyContinue }
+    if (-not (Get-WebView2Version)) {
+      Start-Process 'https://developer.microsoft.com/microsoft-edge/webview2/'
+      throw 'Zainstaluj "Evergreen Bootstrapper" ze strony, która się otworzyła, i uruchom Install.cmd ponownie.'
+    }
+    Write-Host 'WebView2 zainstalowany.' -ForegroundColor Green
+  }
+}
+
 if (-not $SensorsOnly) {
   $src = Join-Path $PSScriptRoot 'dist\MonitorSystemu'
   if (-not (Test-Path (Join-Path $src 'MonitorSystemu.exe'))) { $src = Join-Path $PSScriptRoot 'MonitorSystemu' }
